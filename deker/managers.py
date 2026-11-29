@@ -45,6 +45,7 @@ class FilteredManager(SelfLoggerMixin, BaseAbstractManager[ArrayT]):
 
     __slots__ = (
         "__filters",
+        "__for_deletion",
         "__collection",
         "__array_adapter",
         "__varray_adapter",
@@ -57,6 +58,8 @@ class FilteredManager(SelfLoggerMixin, BaseAbstractManager[ArrayT]):
         varray_adapter: Optional["BaseVArrayAdapter"],
         schema: "BaseArraysSchema",
         filters: dict,
+        *,
+        for_deletion: bool = False,
     ):
         """FilteredManager constructor.
 
@@ -65,6 +68,8 @@ class FilteredManager(SelfLoggerMixin, BaseAbstractManager[ArrayT]):
         :param varray_adapter: adapter of its ``VArrays``, for a collection of ``VArrays``
         :param schema: the schema that decides the kind of arrays
         :param filters: the filters: an id or all the primary attributes
+        :param for_deletion: the array is looked up to be deleted (``BaseAbstractManager.filter``); ``False`` - for
+          any other operation
         :raises DekerInvalidManagerCallError: if the schema is a ``VArraySchema`` and no ``VArray`` adapter is given
         """
         super().__init__(collection, schema, array_adapter, varray_adapter)
@@ -75,6 +80,7 @@ class FilteredManager(SelfLoggerMixin, BaseAbstractManager[ArrayT]):
         if isinstance(self.__schema, VArraySchema) and not self.__varray_adapter:
             raise DekerInvalidManagerCallError("FilterManager is missing varray adapter for varray schema")
         self.__filters = filters
+        self.__for_deletion = for_deletion
 
     def __get_item_in_list_arrays(self, elem_index: int) -> ArrayT | None:
         """Filter arrays and get element by index.
@@ -88,6 +94,7 @@ class FilteredManager(SelfLoggerMixin, BaseAbstractManager[ArrayT]):
             self.__collection,
             self.__array_adapter,
             self.__varray_adapter,
+            for_deletion=self.__for_deletion,
         )
         if any(arrays):
             return arrays[elem_index]

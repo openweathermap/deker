@@ -1,3 +1,4 @@
+import inspect
 import os
 import uuid
 
@@ -6,7 +7,9 @@ from datetime import datetime, timedelta
 import pytest
 
 from deker_tools.time import get_utc
+from pytest_mock import MockerFixture
 
+from deker.ABC.base_managers import BaseAbstractManager
 from deker.arrays import Array, VArray
 from deker.client import Client
 from deker.collection import Collection
@@ -526,3 +529,50 @@ class TestFilteredManagerAdapters:
     def test_filter_by_an_invalid_id_raises(self, array_collection: Collection, id_):
         with pytest.raises(DekerValidationError, match="Invalid array id"):
             array_collection.filter({"id": id_}).first()
+
+
+# the array, how its collection finds it, the lookup of its adapter that the filter reaches
+LOOKUPS_FOR_THE_DELETION = [
+    pytest.param("inserted_array_with_attributes", "arrays", "id", "get_by_id", id="Array by id"),
+    pytest.param(
+        "inserted_array_with_attributes",
+        "arrays",
+        "primary attributes",
+        "get_by_primary_attributes",
+        id="Array by primary attributes",
+    ),
+    pytest.param("inserted_varray", "varrays", "id", "get_by_id", id="VArray by id"),
+]
+
+
+class TestFilterForTheDeletion:
+    """``filter(..., for_deletion=True)`` asks the lookup of the adapter for the deletion; no other filter does."""
+
+    def test_filter_takes_for_deletion_by_name_only(self):
+        parameter = inspect.signature(BaseAbstractManager.filter).parameters["for_deletion"]
+        assert (parameter.kind, parameter.default) == (inspect.Parameter.KEYWORD_ONLY, False)
+
+    @pytest.mark.parametrize("for_deletion", [True, False, None], ids=["deletion", "not deletion", "not given"])
+    @pytest.mark.parametrize(("fixture", "manager", "by", "lookup"), LOOKUPS_FOR_THE_DELETION)
+    def test_flag_reaches_the_lookup_of_the_adapter(
+        self,
+        request: pytest.FixtureRequest,
+        mocker: MockerFixture,
+        fixture: str,
+        manager: str,
+        by: str,
+        lookup: str,
+        for_deletion: bool | None,
+    ):
+        array = request.getfixturevalue(fixture)
+        spy = mocker.spy(type(array._adapter), lookup)
+        filters = {"id": array.id} if by == "id" else {"primary_attribute": 3}
+        filtered = getattr(array._collection, manager)
+        found = (
+            filtered.filter(filters).first()
+            if for_deletion is None
+            else filtered.filter(filters, for_deletion=for_deletion).first()
+        )
+        assert found.id == array.id
+        assert spy.call_count == 1
+        assert spy.call_args.kwargs == {"for_deletion": bool(for_deletion)}

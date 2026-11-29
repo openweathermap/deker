@@ -84,10 +84,13 @@ class BaseAbstractManager(ABC, Generic[ArrayT]):  # noqa: B024
         schema = self.__collection.varray_schema if self.__collection.varray_schema else self.__collection.array_schema
         return schema
 
-    def filter(self, filters: dict) -> "FilteredManager[ArrayT]":
+    def filter(self, filters: dict, *, for_deletion: bool = False) -> "FilteredManager[ArrayT]":
         """Filter Arrays or VArrays by provided condition.
 
         :param filters: the ``id`` of an array, ``{"id": "<uuid>"}``, or the values of all its primary attributes
+        :param for_deletion: the array is looked up to be deleted: the adapter reads its metadata its own way for the
+          deletion (the local storage reads the file of an ``Array`` without its lock, again while a writer changes
+          it). Only the deletion asks so; ``False`` - as every other operation reads them, under the lock
         :returns: ``FilteredManager`` with the applied filter; the storage is searched by its ``first()`` or ``last()``
         """
         from deker.managers import FilteredManager
@@ -98,6 +101,7 @@ class BaseAbstractManager(ABC, Generic[ArrayT]):  # noqa: B024
             self.__varray_adapter,
             schema=self._get_schema(),
             filters=filters,
+            for_deletion=for_deletion,
         )
 
 

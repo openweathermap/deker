@@ -636,6 +636,8 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         collection: "Collection",
         array_adapter: "BaseArrayAdapter",
         varray_adapter: Optional["BaseVArrayAdapter"],
+        *,
+        for_deletion: bool = False,
     ) -> list[ArrayT]:
         """Filter arrays by an id or by all the primary attributes.
 
@@ -644,6 +646,9 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         :param collection: Collection instance
         :param array_adapter: Arrays' adapter
         :param varray_adapter: VArrays' adapter
+        :param for_deletion: the array is looked up to be deleted: the adapter reads its metadata its own way for the
+          deletion (the local storage reads the file of an ``Array`` without its lock, again while a writer changes
+          it). Only the deletion asks so; ``False`` - as every other operation reads them, under the lock
         :returns: the matching array in a list, an empty list if there is none
         :raises DekerValidationError: if the id is not a UUID string or a datetime attribute is of a wrong type
         :raises DekerFilterError: if the filters are neither an id nor all the primary attributes of the schema
@@ -653,7 +658,7 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         if "id" in filters:
             if not is_valid_uuid(filters["id"]):
                 raise DekerValidationError(f"Invalid array id {filters['id']!r}: a UUID string is expected")
-            array = self.get_by_id(filters["id"], collection, array_adapter, varray_adapter)
+            array = self.get_by_id(filters["id"], collection, array_adapter, varray_adapter, for_deletion=for_deletion)
             return [array] if array else []
 
         primary_attribute_filters = self._check_primary_attributes(filters, schema)
@@ -661,7 +666,7 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         # Filter by primary attributes
 
         array = self.get_by_primary_attributes(
-            primary_attribute_filters, schema, collection, array_adapter, varray_adapter
+            primary_attribute_filters, schema, collection, array_adapter, varray_adapter, for_deletion=for_deletion
         )
         if array:
             return [array]
@@ -674,6 +679,8 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         collection: "Collection",
         array_adapter: "BaseArrayAdapter",
         varray_adapter: Optional["BaseVArrayAdapter"],
+        *,
+        for_deletion: bool = False,
     ) -> ArrayT | None:
         """Find Array or VArray  by id.
 
@@ -681,6 +688,9 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         :param collection: Collection
         :param array_adapter: Arrays' adapter
         :param varray_adapter: VArrays' adapter
+        :param for_deletion: the array is looked up to be deleted: the adapter reads its metadata its own way for the
+          deletion (the local storage reads the file of an ``Array`` without its lock, again while a writer changes
+          it). Only the deletion asks so; ``False`` - as every other operation reads them, under the lock
         :returns: the array, or ``None`` if there is no array with this id
         """
         pass
@@ -693,6 +703,8 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         collection: "Collection",
         array_adapter: "BaseArrayAdapter",
         varray_adapter: Optional["BaseVArrayAdapter"],
+        *,
+        for_deletion: bool = False,
     ) -> ArrayT | None:
         """Find Array or VArray by given primary attributes.
 
@@ -701,6 +713,9 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         :param collection: Collection instance
         :param array_adapter: Arrays' adapter
         :param varray_adapter: VArrays' adapter
+        :param for_deletion: the array is looked up to be deleted: the adapter reads its metadata its own way for the
+          deletion (the local storage reads the file of an ``Array`` without its lock, again while a writer changes
+          it). Only the deletion asks so; ``False`` - as every other operation reads them, under the lock
         :returns: the array, or ``None`` if nothing matches the attributes
         :raises DekerFilterError: if the attributes are not exactly the primary attributes of the schema; the
           implementations check them with ``_check_primary_attributes`` first

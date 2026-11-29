@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from deker_local_adapters import LocalCollectionAdapter
+from deker_local_adapters import LocalArrayAdapter, LocalCollectionAdapter, LocalVArrayAdapter
 from deker_local_adapters.factory import AdaptersFactory
 
 from tests.parameters.fresh_copy import load_fresh_copy
@@ -344,3 +344,36 @@ def test_storage_adapter_not_given_is_the_default():
     from deker.ABC.base_adapters import BaseCollectionAdapter as Adapter
 
     assert Adapter.get_storage_adapter() is HDF5StorageAdapter
+
+
+LOOKUPS = ["filter", "get_by_id", "get_by_primary_attributes"]
+
+
+@pytest.mark.parametrize("method", LOOKUPS)
+def test_lookups_take_for_deletion_by_name_only(method: str):
+    """Only the deletion asks a lookup to read the metadata its own way; not given - as every other operation."""
+    parameter = inspect.signature(getattr(IArrayAdapter, method)).parameters["for_deletion"]
+    assert (parameter.kind, parameter.default) == (inspect.Parameter.KEYWORD_ONLY, False)
+
+
+@pytest.mark.parametrize("implementation", [LocalArrayAdapter, LocalVArrayAdapter])
+@pytest.mark.parametrize("method", LOOKUPS)
+def test_local_lookups_have_the_parameters_of_the_interface(implementation: type, method: str):
+    abstract = inspect.signature(getattr(IArrayAdapter, method)).parameters.values()
+    implemented = inspect.signature(getattr(implementation, method)).parameters.values()
+    assert [(p.name, p.kind, p.default) for p in abstract] == [(p.name, p.kind, p.default) for p in implemented]
+
+
+@pytest.mark.parametrize("for_deletion", [True, False])
+@pytest.mark.parametrize(("by", "lookup"), [("id", "get_by_id"), ("primary attributes", "get_by_primary_attributes")])
+def test_filter_passes_for_deletion_to_the_lookup(
+    inserted_array_with_attributes, mocker, by: str, lookup: str, for_deletion: bool
+):
+    array = inserted_array_with_attributes
+    adapter = array._adapter
+    filters = {"id": array.id} if by == "id" else {"primary_attribute": 3}
+    spy = mocker.spy(adapter, lookup)
+    schema = array._collection.array_schema
+    found = adapter.filter(filters, schema, array._collection, adapter, None, for_deletion=for_deletion)
+    assert [item.id for item in found] == [array.id]
+    assert spy.call_args.kwargs == {"for_deletion": for_deletion}
