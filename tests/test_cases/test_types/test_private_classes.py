@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from deker.errors import DekerCriticalError, DekerInstanceNotExistsError
+from deker.errors import DekerCollectionNotExistsError, DekerCriticalError, DekerInstanceNotExistsError
 from deker.types.private.classes import Paths
 
 
@@ -42,11 +42,12 @@ class TestPathsCreate:
         assert [call.args[0] for call in mkdir.call_args_list] == [str(collection / name) for name in made]
 
     def test_missing_collection_is_not_made(self, tmp_path: Path):
+        """The collection is deleted: the creation tells that the collection does not exist."""
         collection = tmp_path / "C"
         paths = Paths(main=collection / "data" / "a", symlink=collection / "symlinks")
-        with pytest.raises(DekerInstanceNotExistsError) as error:
+        with pytest.raises(DekerCollectionNotExistsError) as error:
             paths.create(collection)
-        assert str(error.value) == f"{collection} doesn't exist"
+        assert str(error.value) == "Collection C does not exist at this storage"
         assert not collection.exists()
 
     def test_missing_collections_directory_is_critical_and_not_made(

@@ -23,8 +23,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, Protocol, Union, runtime_checkable
 
-from deker.errors import DekerCriticalError, DekerInstanceNotExistsError
+from deker.errors import DekerCriticalError
 from deker.log import _ROOT_DEKER_LOGGER_NAME
+from deker.tools.decorators import raise_not_existing
 from deker.types import Paths
 
 if TYPE_CHECKING:
@@ -81,16 +82,19 @@ def raise_not_found(path: Path, collections: Path) -> NoReturn:
     """Raise the error of a file or a directory of the storage that is not found.
 
     The only answer of Deker to a missing file: when the collections directory of the storage is gone, that is
-    critical; otherwise the array or the collection the path belongs to does not exist. Called where
-    ``FileNotFoundError`` is caught, the error it raises does not chain it.
+    critical; when the directory of the collection the path belongs to is gone, the collection does not exist;
+    otherwise the array the path belongs to does not exist. The directory of the collection is looked at only here,
+    on the way of the error. Called where ``FileNotFoundError`` is caught, the error it raises does not chain it.
 
-    :param path: the file or directory not found, named in the error
+    :param path: the file or directory not found, named in the error; inside the collections directory
     :param collections: the collections directory of the storage
     :raises DekerCriticalError: if the collections directory does not exist
-    :raises DekerInstanceNotExistsError: if the collections directory is in place
+    :raises DekerCollectionNotExistsError: if the directory of the collection does not exist
+    :raises DekerInstanceNotExistsError: if the directory of the collection is in place
     """
     check_storage_directory(collections)
-    raise DekerInstanceNotExistsError(f"{path} doesn't exist") from None
+    collection = collections / path.relative_to(collections).parts[0]
+    raise_not_existing(f"{path} doesn't exist", collection.name, collection_deleted=not collection.exists())
 
 
 # ``<main name>.<32 hex digits>.tmp``: the temporary file of an operation that replaces a main file

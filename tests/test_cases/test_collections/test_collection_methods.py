@@ -31,7 +31,9 @@ from deker.client import Client
 from deker.collection import Collection
 from deker.errors import (
     DekerCancelledError,
+    DekerCollectionNotExistsError,
     DekerCriticalError,
+    DekerInstanceNotExistsError,
     DekerInvalidManagerCallError,
     DekerInvalidSchemaError,
     DekerTrashError,
@@ -899,6 +901,38 @@ class TestCollectionInAStorageWithoutItsDirectories:
         assert str(error.value) == f"Storage directory {gone} doesn't exist"
         critical.assert_called_once_with(f"Storage directory {gone} doesn't exist")
         assert not gone.exists()
+
+
+class TestCreationInADeletedCollection:
+    """A creation that meets the deletion of its collection after the check of the collection tells that the
+    collection does not exist and never makes its directory again; the clearing of the collection is not its deletion.
+    """
+
+    @pytest.mark.parametrize("collection_", ["array_collection", "varray_collection"])
+    def test_collection_deleted_after_its_check(
+        self, request: pytest.FixtureRequest, mocker: MockerFixture, collection_: str
+    ):
+        collection: Collection = request.getfixturevalue(collection_)
+        collection.delete()
+        mocker.patch.object(Collection, "_is_deleted", return_value=False)
+        with pytest.raises(DekerCollectionNotExistsError) as error:
+            collection.create()
+        assert type(error.value) is DekerCollectionNotExistsError
+        assert str(error.value) == f"Collection {collection.name} does not exist at this storage"
+        assert not collection.path.exists()
+
+    @pytest.mark.parametrize("collection_", ["array_collection", "varray_collection"])
+    def test_directory_not_made_with_the_collection_in_place(
+        self, request: pytest.FixtureRequest, mocker: MockerFixture, collection_: str
+    ):
+        """The directories inside the collection cannot be made, the collection is there: the array does not exist."""
+        collection: Collection = request.getfixturevalue(collection_)
+        mocker.patch.object(os, "mkdir", side_effect=FileNotFoundError("gone meanwhile"))
+        with pytest.raises(DekerInstanceNotExistsError) as error:
+            collection.create()
+        assert type(error.value) is DekerInstanceNotExistsError
+        assert str(error.value) == f"{collection.path} doesn't exist"
+        assert collection.path.is_dir()
 
 
 class TestCreateWithoutArguments:

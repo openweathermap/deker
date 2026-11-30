@@ -13,7 +13,13 @@ from deker.ABC.base_managers import BaseAbstractManager
 from deker.arrays import Array, VArray
 from deker.client import Client
 from deker.collection import Collection
-from deker.errors import DekerArrayError, DekerFilterError, DekerInvalidManagerCallError, DekerValidationError
+from deker.errors import (
+    DekerArrayAlreadyExistsError,
+    DekerArrayError,
+    DekerFilterError,
+    DekerInvalidManagerCallError,
+    DekerValidationError,
+)
 from deker.managers import DataManager, FilteredManager, VArrayManager
 from deker.schemas import (
     ArraySchema,
@@ -54,15 +60,58 @@ class TestDataManagerMethods:
         with pytest.raises(DekerValidationError):
             collection_manager.create(id_=id_)
 
-    def test_manager_create_array_fail_exists(self, inserted_array: Array, collection_manager):
+    def test_manager_create_array_fail_exists(self, inserted_array: Array, collection_manager, root_path):
         """Tests if manager returns error on trying to create array with uuid of existing array.
 
         :param inserted_array: fixture
         :param collection_manager: fixture
+        :param root_path: root of the storage, which the text does not name
         """
-        with pytest.raises(DekerArrayError) as e:
+        with pytest.raises(DekerArrayAlreadyExistsError) as e:
             collection_manager.create(id_=inserted_array.id)
-            assert inserted_array.id in str(e) and "already exists" in str(e)
+        assert isinstance(e.value, DekerArrayError)
+        assert isinstance(e.value, DekerValidationError)
+        assert str(e.value) == (
+            f"Array with id {inserted_array.id} already exists in collection {inserted_array.collection}"
+        )
+        assert str(root_path) not in str(e.value)
+
+    @pytest.mark.parametrize(
+        ("existing", "manager"),
+        [
+            pytest.param("inserted_array_with_attributes", "collection_manager_with_attributes", id="array"),
+            pytest.param("inserted_varray_with_attributes", "va_collection_manager_with_attributes", id="varray"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("same_id", "value", "by_id"),
+        [
+            pytest.param(False, 3, False, id="same-primary-attributes"),
+            pytest.param(True, 4, True, id="same-id"),
+            pytest.param(True, 3, False, id="same-id-and-primary-attributes"),
+        ],
+    )
+    def test_manager_create_fails_on_an_existing_array(
+        self, existing: str, manager: str, same_id: bool, value: int, by_id: bool, root_path, request
+    ):
+        """The same primary attributes or the same id: one error, a validation and an array error, without a path.
+
+        The primary attributes are checked first, so an array of the same id and primary attributes is named by them.
+        """
+        array = request.getfixturevalue(existing)
+        kwargs = {"id_": array.id} if same_id else {}
+        with pytest.raises(DekerArrayAlreadyExistsError) as e:
+            request.getfixturevalue(manager).create(
+                primary_attributes={"primary_attribute": value},
+                custom_attributes=dict(array.custom_attributes),
+                **kwargs,
+            )
+        assert isinstance(e.value, DekerArrayError)
+        assert isinstance(e.value, DekerValidationError)
+        found = f"id {array.id}" if by_id else "primary attributes {'primary_attribute': 3}"
+        name = type(array).__name__
+        assert str(e.value) == f"{name} with {found} already exists in collection {array.collection}"
+        assert str(root_path) not in str(e.value)
 
     def test_get_array_by_id(self, inserted_array: Array, collection_manager):
         """Tests possibility of getting an array by id.
@@ -323,15 +372,21 @@ class TestDataManagerMethodsVArray:
         with pytest.raises(DekerValidationError):
             va_collection_manager.create(id_=id_)
 
-    def test_manager_create_varray_fail_exists(self, inserted_varray: VArray, va_collection_manager):
+    def test_manager_create_varray_fail_exists(self, inserted_varray: VArray, va_collection_manager, root_path):
         """Tests if manager returns error on trying to create varray with uuid of existing varray.
 
         :param inserted_varray: fixture
         :param va_collection_manager: fixture
+        :param root_path: root of the storage, which the text does not name
         """
-        with pytest.raises(DekerArrayError) as e:
+        with pytest.raises(DekerArrayAlreadyExistsError) as e:
             va_collection_manager.create(id_=inserted_varray.id)
-            assert inserted_varray.id in str(e) and "already exists" in str(e)
+        assert isinstance(e.value, DekerArrayError)
+        assert isinstance(e.value, DekerValidationError)
+        assert str(e.value) == (
+            f"VArray with id {inserted_varray.id} already exists in collection {inserted_varray.collection}"
+        )
+        assert str(root_path) not in str(e.value)
 
     def test_get_array_by_id(self, inserted_varray: VArray, va_collection_manager):
         """Tests possibility of getting an array by id.

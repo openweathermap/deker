@@ -247,8 +247,9 @@ class DataManager(BaseManager[ArrayT]):
         :param timeout: seconds to wait for the lock of the symlink directory of the primary attributes; not given -
           ``write_lock_timeout`` of the client
         :returns: the created ``Array`` or ``VArray``
-        :raises DekerValidationError: if the attributes do not match the schema, an array with these primary
-          attributes exists, or the timeout is not a positive integer
+        :raises DekerAttributesError: if the attributes do not match the schema
+        :raises DekerArrayAlreadyExistsError: if an array with these primary attributes or this id exists
+        :raises DekerValidationError: if the id is not a UUID string or the timeout is not a positive integer
         :raises DekerLockError: if the symlink directory is not released within the timeout
         :raises DekerCancelledError: if the creation is cancelled before it started
         """
@@ -321,8 +322,9 @@ class VArrayManager(SelfLoggerMixin, DataManager[VArray]):
           ``write_lock_timeout`` of the client
         :returns: the created ``VArray``
         :raises DekerInvalidManagerCallError: if the collection has no ``VArraySchema``
-        :raises DekerValidationError: if the attributes do not match the schema, a ``VArray`` with these primary
-          attributes exists, or the timeout is not a positive integer
+        :raises DekerAttributesError: if the attributes do not match the schema
+        :raises DekerArrayAlreadyExistsError: if a ``VArray`` with these primary attributes or this id exists
+        :raises DekerValidationError: if the id is not a UUID string or the timeout is not a positive integer
         :raises DekerLockError: if the symlink directory is not released within the timeout
         :raises DekerCancelledError: if the creation is cancelled before it started
         """
@@ -394,8 +396,9 @@ class ArrayManager(SelfLoggerMixin, DataManager[Array]):
         :param timeout: seconds to wait for the lock of the symlink directory of the primary attributes; not given -
           ``write_lock_timeout`` of the client
         :returns: the created ``Array``
-        :raises DekerValidationError: if the attributes do not match the schema, an ``Array`` with these primary
-          attributes exists, or the timeout is not a positive integer
+        :raises DekerAttributesError: if the attributes do not match the schema
+        :raises DekerArrayAlreadyExistsError: if an ``Array`` with these primary attributes or this id exists
+        :raises DekerValidationError: if the id is not a UUID string or the timeout is not a positive integer
         :raises DekerLockError: if the symlink directory is not released within the timeout
         :raises DekerCancelledError: if the creation is cancelled before it started
         """

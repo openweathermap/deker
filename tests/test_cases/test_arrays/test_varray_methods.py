@@ -22,6 +22,7 @@ from pytest_mock import MockerFixture
 
 from tests.parameters.array_params import attributes_validation_params
 from tests.parameters.index_exp_params import (
+    deker_index_error_params,
     invalid_index_params,
     invalid_step_index_exp_params,
     valid_index_exp_params,
@@ -34,6 +35,8 @@ from deker.collection import Collection
 from deker.dimensions import TimeDimension
 from deker.errors import (
     DekerCancelledError,
+    DekerCollectionNotExistsError,
+    DekerIndexError,
     DekerInstanceNotExistsError,
     DekerMemoryError,
     DekerValidationError,
@@ -426,6 +429,73 @@ class TestVArrayMethods:
         assert stored is not None
         assert stored.custom_attributes == expected
 
+    @pytest.mark.parametrize(
+        "attributes",
+        [
+            pytest.param({"custom_attribute": 0.7}, id="number"),
+            pytest.param({"custom_attribute": None}, id="none"),
+            pytest.param({"time_attr_name": datetime(2030, 1, 1, tzinfo=timezone.utc)}, id="time_start"),
+            pytest.param(
+                {"time_attr_name": datetime(2030, 1, 1, 3, tzinfo=timezone(timedelta(hours=3)))},
+                id="time_start_out_of_utc",
+            ),
+        ],
+    )
+    def test_varray_update_custom_attributes_leaves_the_given_dictionary_as_it_is(
+        self, varray_collection_with_attributes: Collection, attributes: dict
+    ):
+        """One dictionary updates two VArrays in turn: it stays as given, the second keeps its other attributes.
+
+        Each VArray keeps a dictionary of its own: a change of the given one afterwards changes neither of them.
+        """
+        first = varray_collection_with_attributes.create(
+            {"primary_attribute": 1},
+            {"custom_attribute": 0.1, "time_attr_name": datetime(2020, 1, 1, tzinfo=timezone.utc)},
+        )
+        second = varray_collection_with_attributes.create(
+            {"primary_attribute": 2},
+            {"custom_attribute": 0.2, "time_attr_name": datetime(2021, 1, 1, tzinfo=timezone.utc)},
+        )
+        given = dict(attributes)  # the parameters are shared by the runs
+        expected = {1: {**first.custom_attributes, **attributes}, 2: {**second.custom_attributes, **attributes}}
+        for primary, array in ((1, first), (2, second)):
+            array.update_custom_attributes(given)
+            assert repr(given) == repr(attributes)
+            assert array.custom_attributes is not given
+            assert array.custom_attributes == expected[primary]
+        given["custom_attribute"] = 9.9
+        for primary, array in ((1, first), (2, second)):
+            assert array.custom_attributes == expected[primary]
+            # read again from the storage
+            stored = varray_collection_with_attributes.filter({"primary_attribute": primary}).last()
+            assert stored is not None
+            assert stored.custom_attributes == expected[primary]
+
+    @pytest.mark.parametrize(
+        "attributes",
+        [
+            pytest.param({"zzz": 1, "custom_attribute": 0.7}, id="unknown"),
+            pytest.param({"primary_attribute": 5}, id="primary"),
+            pytest.param({"custom_attribute": "abc"}, id="wrong_type"),
+            pytest.param({"custom_attribute": [0.7]}, id="list"),
+            pytest.param({"time_attr_name": None}, id="time_start_none"),
+        ],
+    )
+    def test_varray_refused_update_of_custom_attributes_leaves_the_given_dictionary_as_it_is(
+        self, varray_collection_with_attributes: Collection, inserted_varray_with_attributes: VArray, attributes: dict
+    ):
+        """A refused update changes neither the given dictionary nor the VArray, in the object and in the storage."""
+        given = dict(attributes)  # the parameters are shared by the runs
+        before = dict(inserted_varray_with_attributes.custom_attributes)
+        with pytest.raises(DekerValidationError):
+            inserted_varray_with_attributes.update_custom_attributes(given)
+        assert repr(given) == repr(attributes)
+        assert inserted_varray_with_attributes.custom_attributes == before
+        # read again from the storage
+        stored = varray_collection_with_attributes.filter({"primary_attribute": 3}).last()
+        assert stored is not None
+        assert stored.custom_attributes == before
+
     @pytest.mark.parametrize("index_exp", invalid_index_params)
     def test_array_getitem_raises(self, inserted_varray: VArray, index_exp: Slice):
         """Test VArray raises IndexError on invalid slice expression (None, True, False, too many indexes).
@@ -433,7 +503,7 @@ class TestVArrayMethods:
         :param inserted_varray: Pre created VArray
         :param index_exp: slicing params list
         """
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             assert inserted_varray[index_exp]
 
     @pytest.mark.parametrize(
@@ -532,7 +602,7 @@ class TestVArrayMethods:
         :param scaled_varray: Pre created Varray
         :param scale_index_exp: slicing params list
         """
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             scaled_varray[scale_index_exp]
 
     @pytest.mark.parametrize(
@@ -715,7 +785,7 @@ class TestVArrayMethods:
         :param timed_varray: Pre created Varray
         :param scale_index_exp: slicing params list
         """
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             timed_varray[scale_index_exp]
 
     def test_varray_getitem_raises_memory_error(self, client, root_path):
@@ -866,7 +936,7 @@ class TestVArrayMethods:
     @pytest.mark.parametrize("index_exp", invalid_step_index_exp_params)
     def test_step_validator(self, varray: VArray, index_exp):
         """Tests if a zero or a boolean step is rejected."""
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             varray[index_exp]
 
     def test_create_from_meta_ordered(
@@ -1022,13 +1092,22 @@ class TestVArrayStepIndexing:
 
     @pytest.mark.parametrize("index_exp", invalid_fancy_step_params)
     def test_steps_of_a_wrong_kind_raise(self, described_varray: VArray, index_exp: FancySlice):
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             described_varray[index_exp]
 
     @pytest.mark.parametrize("index_exp", invalid_step_index_exp_params)
     def test_zero_and_boolean_steps_raise(self, described_varray: VArray, index_exp: Slice):
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             described_varray[index_exp]
+
+    @pytest.mark.parametrize(("index_exp", "message"), deker_index_error_params(STEP_START))
+    def test_index_errors_are_deker_index_errors(self, described_varray: VArray, index_exp: FancySlice, message: str):
+        """Every refused expression raises ``DekerIndexError``, an ``IndexError`` too, with its text as before."""
+        with pytest.raises(IndexError) as error:
+            described_varray[index_exp]
+        assert type(error.value) is DekerIndexError
+        assert str(error.value) == message
+        assert error.value.__cause__ is None
 
 
 if __name__ == "__main__":
@@ -1169,4 +1248,16 @@ class TestVArrayWhoseFileIsGone:
         with pytest.raises(DekerInstanceNotExistsError) as error:
             getattr(varray, operation)(*args)
         assert str(error.value) == f"{file} doesn't exist"
+        assert varray.custom_attributes == attributes
+
+    @pytest.mark.parametrize("operation", ["update_custom_attributes", "read_meta"])
+    def test_collection_deleted_before_the_call(self, inserted_varray_with_attributes: VArray, operation: str):
+        """The collection of the VArray is deleted: the VArray tells that its collection does not exist."""
+        varray = inserted_varray_with_attributes
+        attributes = dict(varray.custom_attributes)
+        varray._collection.delete()
+        args = ({"custom_attribute": 0.9},) if operation == "update_custom_attributes" else ()
+        with pytest.raises(DekerCollectionNotExistsError) as error:
+            getattr(varray, operation)(*args)
+        assert str(error.value) == f"Collection {varray.collection} does not exist at this storage"
         assert varray.custom_attributes == attributes

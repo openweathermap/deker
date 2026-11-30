@@ -33,14 +33,13 @@ from deker.ABC.base_subset import BaseSubset
 from deker.errors import (
     DekerArrayError,
     DekerCriticalError,
-    DekerInstanceNotExistsError,
     DekerLockError,
     DekerVSubsetError,
     TokenErrorConverter,
 )
 from deker.locks import ArrayCreationLock
 from deker.tools import not_deleted
-from deker.tools.decorators import _NOT_EXISTING
+from deker.tools.decorators import NOT_EXISTING_ERRORS, raise_deleted
 from deker.tools.time import array_time_attributes
 from deker.types.private.classes import ArrayPosition, ArrayPositionedData
 from deker.types.private.typings import Arrays, Data, Numeric, Slice
@@ -147,6 +146,7 @@ class Subset(BaseSubset["Array"]):
         :raises DekerTimeoutError: if the read takes longer than its timeout; no data is returned then
         :raises DekerCancelledError: if the read is cancelled from outside
         :raises DekerInstanceNotExistsError: if the ``Array`` was deleted
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         validate_timeout(timeout=timeout)
         with TokenErrorConverter():
@@ -181,11 +181,13 @@ class Subset(BaseSubset["Array"]):
         :param timeout: seconds to wait for the lock of the ``Array``; not given - ``write_lock_timeout`` of the
           client
         :raises DekerArrayError: if the data is ``None``
-        :raises DekerValidationError: if the data does not fit the shape or the dtype, or the timeout is not a
-          positive integer
+        :raises DekerArrayTypeError: if the data is not numeric or does not fit the dtype of the ``Array``
+        :raises DekerIndexError: if the shape of the data does not fit the subset; an ``IndexError`` too
+        :raises DekerValidationError: if the timeout is not a positive integer
         :raises DekerLockError: if the ``Array`` is not released within the timeout
         :raises DekerCancelledError: if the write is cancelled before it started
         :raises DekerInstanceNotExistsError: if the ``Array`` was deleted
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         validate_timeout(timeout=timeout)
         if data is None:
@@ -231,6 +233,7 @@ class Subset(BaseSubset["Array"]):
         :raises DekerLockError: if the ``Array`` is not released within the timeout
         :raises DekerCancelledError: if the clearing is cancelled before it started
         :raises DekerInstanceNotExistsError: if the ``Array`` was deleted, also while it was cleared
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         :raises DekerTrashError: if something in the trash is not removed, the ``Array`` cleared all the same; not with
           ``background``
         :raises DekerCriticalError: if the collections directory or the trash of the storage does not exist
@@ -462,6 +465,7 @@ class VSubset(BaseSubset["VArray"]):
         :raises DekerLockError: if an ``Array`` is not released within the timeout
         :raises DekerCancelledError: if the clearing is cancelled before any ``Array`` is started
         :raises DekerInstanceNotExistsError: if the ``VArray`` was deleted
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         :raises DekerTrashError: if something in the trash is not removed; the subset is cleared all the same; not with
           ``background``
         :raises DekerCriticalError: if the collections directory or the trash of the storage does not exist
@@ -530,6 +534,7 @@ class VSubset(BaseSubset["VArray"]):
         :raises DekerTimeoutError: if the read takes longer than its timeout; no data is returned then
         :raises DekerCancelledError: if the read is cancelled from outside
         :raises DekerInstanceNotExistsError: if the ``VArray`` was deleted
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         validate_timeout(timeout=timeout)
         with TokenErrorConverter():
@@ -602,6 +607,7 @@ class VSubset(BaseSubset["VArray"]):
           others met
         :raises TokenCancelledError: if the write is cancelled before any ``Array`` is started
         :raises DekerInstanceNotExistsError: if an ``Array`` does not exist because the ``VArray`` was deleted
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         :raises DekerLockError: if every ``Array`` that failed was not released within the write lock timeout
         :raises DekerVSubsetError: if one or more ``Arrays`` could not be written for other reasons, or for mixed ones
         """
@@ -641,8 +647,8 @@ class VSubset(BaseSubset["VArray"]):
         if cancelled:
             raise cancelled[0]
         # an Array that does not exist: the VArray is looked at only now, never on the way of success
-        if any(isinstance(e, DekerInstanceNotExistsError) for e in exceptions) and self._is_deleted():
-            raise DekerInstanceNotExistsError(_NOT_EXISTING.format(instance=self, method=VSubset.update.__qualname__))
+        if any(isinstance(e, NOT_EXISTING_ERRORS) for e in exceptions) and self._is_deleted():
+            raise_deleted(self, VSubset.update.__qualname__)
         if exceptions and all(isinstance(e, DekerLockError) for e in exceptions):
             causes = "; ".join(str(e) for e in exceptions)
             raise DekerLockError(
@@ -675,12 +681,15 @@ class VSubset(BaseSubset["VArray"]):
         :param timeout: seconds to wait for the lock of each ``Array``; not given - ``write_lock_timeout`` of the
           client
         :raises DekerArrayError: if the data is ``None``
-        :raises DekerValidationError: if the data does not fit the shape or the dtype, or the timeout is not a
-          positive integer
+        :raises DekerArrayTypeError: if the data is not numeric or does not fit the dtype of the ``VArray``
+        :raises DekerIndexError: if the shape of the data does not fit the subset, before any ``Array`` is written;
+          an ``IndexError`` too
+        :raises DekerValidationError: if the timeout is not a positive integer
         :raises DekerCancelledError: if the write is cancelled before any ``Array`` is started
         :raises DekerLockError: if every ``Array`` that failed was not released within the write lock timeout
         :raises DekerVSubsetError: if one or more ``Arrays`` could not be written for other reasons, or for mixed ones
         :raises DekerInstanceNotExistsError: if the ``VArray`` was deleted
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         :raises DekerCriticalError: if the collections directory of the storage is gone
         """
         validate_timeout(timeout=timeout)

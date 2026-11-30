@@ -28,7 +28,7 @@ from deker.ABC.base_collection import BaseCollectionOptions
 from deker.ABC.base_schemas import BaseDimensionSchema
 from deker.arrays import Array, VArray
 from deker.errors import (
-    DekerInstanceNotExistsError,
+    DekerCollectionNotExistsError,
     DekerInvalidManagerCallError,
     DekerInvalidSchemaError,
     DekerValidationError,
@@ -45,6 +45,7 @@ from deker.schemas import (
     VArraySchema,
 )
 from deker.tools import not_deleted
+from deker.tools.decorators import _COLLECTION_NOT_EXISTING
 from deker.types import Serializer
 from deker.types.private.typings import ArrayT
 
@@ -304,11 +305,12 @@ class Collection(SelfLoggerMixin, Serializer, Generic[ArrayT]):
         :param timeout: seconds to wait for the lock of the symlink directory of the primary attributes; not given -
           ``write_lock_timeout`` of the client
         :returns: the created ``Array`` or ``VArray``
-        :raises DekerValidationError: if the attributes do not match the schema, an array with these primary
-          attributes already exists, or the timeout is not a positive integer
+        :raises DekerAttributesError: if the attributes do not match the schema
+        :raises DekerArrayAlreadyExistsError: if an array with these primary attributes or this id already exists
+        :raises DekerValidationError: if the id is not a UUID string or the timeout is not a positive integer
         :raises DekerLockError: if the symlink directory is not released within the timeout
         :raises DekerCancelledError: if the creation is cancelled before it started
-        :raises DekerInstanceNotExistsError: if the collection was deleted
+        :raises DekerCollectionNotExistsError: if the collection was deleted
         """
         array = self.__manager.create(primary_attributes, custom_attributes, id_, timeout=timeout)
         self.logger.debug(
@@ -356,7 +358,7 @@ class Collection(SelfLoggerMixin, Serializer, Generic[ArrayT]):
         :raises DekerCancelledError: if the clearing is cancelled before anything is moved
         :raises DekerTrashError: if something in the trash is not removed; not with ``background``. The collection is
           cleared all the same
-        :raises DekerInstanceNotExistsError: if the collection was deleted
+        :raises DekerCollectionNotExistsError: if the collection was deleted
         """
         self.logger.debug("Clearing data from collection %s", self.__name)
         with TokenErrorConverter():
@@ -389,16 +391,19 @@ class Collection(SelfLoggerMixin, Serializer, Generic[ArrayT]):
         """
         return self.__adapter.is_deleted(self)
 
+    @property
+    def _collection(self) -> "Collection":
+        """Get the collection itself, as a subset gives the collection of its array: the errors of deletion ask it."""
+        return self
+
     def __iter__(self) -> Generator[ArrayT, None, None]:
         """Yield the ``Arrays`` or the ``VArrays`` of the ``Collection``, as its schema decides.
 
         :yields: every ``Array`` or ``VArray`` of the collection
-        :raises DekerInstanceNotExistsError: if the collection was deleted
+        :raises DekerCollectionNotExistsError: if the collection was deleted
         """
         if self._is_deleted():
-            raise DekerInstanceNotExistsError(
-                f"{self} doesn't exist, create new or get an instance again to be able to iterate"
-            )
+            raise DekerCollectionNotExistsError(_COLLECTION_NOT_EXISTING.format(name=self.name))
         array_adapter = self.__factory.get_array_adapter(self.path, self.__storage_adapter, self.options)
         varray_adapter = (
             self.__factory.get_varray_adapter(self.path, storage_adapter=self.__storage_adapter)

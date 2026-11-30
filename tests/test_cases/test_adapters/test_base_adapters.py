@@ -14,7 +14,7 @@ from deker_local_adapters.factory import AdaptersFactory
 from tests.parameters.fresh_copy import load_fresh_copy
 
 from deker.ABC.base_adapters import BaseArrayAdapter, BaseCollectionAdapter, BaseVArrayAdapter, IArrayAdapter
-from deker.errors import DekerArrayTypeError, DekerMetaDataError, DekerValidationError
+from deker.errors import DekerArrayTypeError, DekerIndexError, DekerMetaDataError, DekerValidationError
 from deker.schemas import ArraySchema, AttributeSchema, DimensionSchema
 from deker.tools import schema as schema_module
 from deker.types.private import enums as enums_module
@@ -200,8 +200,10 @@ class TestProcessData:
         ],
     )
     def test_data_of_a_wrong_shape_is_rejected(self, shape: tuple, bounds: Any, data: Any):
-        with pytest.raises(IndexError):
+        with pytest.raises(IndexError) as error:
             IArrayAdapter._process_data(np.int64, shape, data, bounds)
+        assert type(error.value) is DekerIndexError
+        assert str(error.value) == f"Invalid data shape: {np.shape(data)}; {np.zeros(shape)[bounds].shape} expected"
 
     @pytest.mark.parametrize(("dtype", "data"), PYTHON_NUMBERS_THAT_DO_NOT_FIT[:3])
     def test_rejection_message_names_the_dtype(self, dtype: type, data: Any):

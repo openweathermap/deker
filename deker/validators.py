@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Union
 from deker_tools.time import get_utc
 from deker_tools.typings import SentinelType, is_sentinel
 
-from deker.errors import DekerValidationError
+from deker.errors import DekerAttributesError, DekerValidationError
 from deker.types import DTypeEnum
 
 if TYPE_CHECKING:
@@ -52,28 +52,28 @@ def __dictionaries(primary: bool, custom: bool) -> tuple[str, ...]:
 
     :param primary: true if the error is in the primary attributes
     :param custom: true if the error is in the custom attributes
-    :returns: the names, for ``DekerValidationError.parameters``
+    :returns: the names, for ``DekerAttributesError.dictionaries``
     """
     return tuple(name for name, guilty in (("primary_attributes", primary), ("custom_attributes", custom)) if guilty)
 
 
-def __validate_attribute_type(attribute: object, parameters: tuple[str, ...]) -> None:
+def __validate_attribute_type(attribute: object, dictionaries: tuple[str, ...]) -> None:
     """Validate attribute type over allowed types; a tuple is validated element by element.
 
     :param attribute: attribute object
-    :param parameters: the dictionary of the attribute, for the error
-    :raises DekerValidationError: if the type of the value is not an attribute dtype
+    :param dictionaries: the dictionary of the attribute, for the error
+    :raises DekerAttributesError: if the type of the value is not an attribute dtype
     """
     if isinstance(attribute, tuple):
         for attr in attribute:
-            __validate_attribute_type(attr, parameters)
+            __validate_attribute_type(attr, dictionaries)
 
     dtype = type(attribute)
     if attribute is not None:
         try:
             DTypeEnum(dtype).value  # noqa: B018  # validation by side effect, same as in BaseArraysSchema
         except (ValueError, KeyError):
-            raise DekerValidationError(f"Invalid dtype value {dtype}", parameters=parameters)
+            raise DekerAttributesError(f"Invalid dtype value {dtype}", dictionaries=dictionaries)
 
 
 def __process_attributes_types(
@@ -91,7 +91,7 @@ def __process_attributes_types(
     :param primary_attributes: primary attributes to validate
     :param custom_attributes: custom attributes to validate
     :param dimensions: dimensions schemas
-    :raises DekerValidationError: if a primary attribute is missing, a value has a wrong type, or a custom
+    :raises DekerAttributesError: if a primary attribute is missing, a value has a wrong type, or a custom
       attribute a time dimension starts at is ``None``
     """
     from deker.schemas import TimeDimensionSchema
@@ -101,12 +101,12 @@ def __process_attributes_types(
         if attr.primary:
             # check if primary attribute is not missing and its type
             if attr.name not in attributes:
-                raise DekerValidationError(f"Key attribute missing: {attr.name}", parameters=("primary_attributes",))
+                raise DekerAttributesError(f"Key attribute missing: {attr.name}", dictionaries=("primary_attributes",))
             if not isinstance(primary_attributes[attr.name], attr.dtype):
-                raise DekerValidationError(
+                raise DekerAttributesError(
                     f'Key attribute "{attr.name}" invalid type: {type(primary_attributes[attr.name])}; '
                     f"expected {attr.dtype}",
-                    parameters=("primary_attributes",),
+                    dictionaries=("primary_attributes",),
                 )
 
             # validate tuples contents type
@@ -117,10 +117,10 @@ def __process_attributes_types(
             # check if custom attribute is not missing and its type
             custom_attribute = custom_attributes.get(attr.name)
             if custom_attribute is not None and not isinstance(custom_attribute, attr.dtype):
-                raise DekerValidationError(
+                raise DekerAttributesError(
                     f'Custom attribute "{attr.name}" invalid type {type(custom_attributes[attr.name])}; '
                     f"expected {attr.dtype}",
-                    parameters=("custom_attributes",),
+                    dictionaries=("custom_attributes",),
                 )
 
             if custom_attribute is None:
@@ -131,8 +131,8 @@ def __process_attributes_types(
                             and isinstance(d.start_value, str)
                             and d.start_value.startswith("$" + attr.name)
                         ):
-                            raise DekerValidationError(
-                                f'Custom attribute "{attr.name}" cannot be None', parameters=("custom_attributes",)
+                            raise DekerAttributesError(
+                                f'Custom attribute "{attr.name}" cannot be None', dictionaries=("custom_attributes",)
                             )
                 custom_attributes[attr.name] = None
 
@@ -149,7 +149,7 @@ def __process_attributes_types(
                 else:
                     custom_attributes[attr.name] = utc
             except (ValueError, TypeError) as e:  # pragma: no cover  # guard: the value is a datetime, checked above
-                raise DekerValidationError(e, parameters=__dictionaries(attr.primary, not attr.primary))
+                raise DekerAttributesError(e, dictionaries=__dictionaries(attr.primary, not attr.primary))
 
 
 def process_attributes(
@@ -164,7 +164,7 @@ def process_attributes(
     :param custom_attributes: attributes to validate; ``Sentinel`` - none given
     :returns: validated primary and custom attributes: the custom ones completed with ``None`` for the attributes
       left out, the datetimes in UTC
-    :raises DekerValidationError: if attributes are given to a schema without them, the primary ones are missing,
+    :raises DekerAttributesError: if attributes are given to a schema without them, the primary ones are missing,
       a name is both primary and custom, a name is not in the schema, an attribute is not in the dictionary of its
       kind, or a value has a wrong type
     """
@@ -178,13 +178,13 @@ def process_attributes(
     custom_attributes = {} if is_sentinel(custom_attributes) else custom_attributes
 
     if any((primary_attributes, custom_attributes)) and not attrs_schema:
-        raise DekerValidationError(
+        raise DekerAttributesError(
             f"{array_type} attributes schema is missing".capitalize(),
-            parameters=__dictionaries(bool(primary_attributes), bool(custom_attributes)),
+            dictionaries=__dictionaries(bool(primary_attributes), bool(custom_attributes)),
         )
 
     if any(attr.primary for attr in attrs_schema) and not primary_attributes:
-        raise DekerValidationError("No primary attributes provided", parameters=__dictionaries(True, False))
+        raise DekerAttributesError("No primary attributes provided", dictionaries=__dictionaries(True, False))
 
     # check if attributes have unique names
     if any((primary_attributes, custom_attributes)):
@@ -192,9 +192,9 @@ def process_attributes(
         custom_names = set(custom_attributes.keys())
         names_intersection = custom_names.intersection(key_names)
         if names_intersection:
-            raise DekerValidationError(
+            raise DekerAttributesError(
                 f"Key and custom attributes shall not have same names; invalid names: {names_intersection}",
-                parameters=__dictionaries(True, True),
+                dictionaries=__dictionaries(True, True),
             )
 
     attributes = {**primary_attributes, **custom_attributes}
@@ -203,10 +203,10 @@ def process_attributes(
     schema_attrs_names = {attr.name for attr in attrs_schema}
     extra_names = set(attributes.keys()).difference(schema_attrs_names)
     if extra_names:
-        raise DekerValidationError(
+        raise DekerAttributesError(
             f"Setting additional attributes not listed in schema is not allowed. "
             f"Invalid attributes: {sorted(extra_names)}",
-            parameters=__dictionaries(
+            dictionaries=__dictionaries(
                 bool(primary_attributes.keys() & extra_names), bool(custom_attributes.keys() & extra_names)
             ),
         )
@@ -219,9 +219,9 @@ def process_attributes(
     if primary_among_custom := sorted(custom_attributes.keys() & primary_names):
         misplaced.append(f"{primary_among_custom} shall be in primary attributes")
     if misplaced:
-        raise DekerValidationError(
+        raise DekerAttributesError(
             f"Attributes passed in the wrong dictionary: {'; '.join(misplaced)}",
-            parameters=__dictionaries(bool(custom_among_primary), bool(primary_among_custom)),
+            dictionaries=__dictionaries(bool(custom_among_primary), bool(primary_among_custom)),
         )
 
     __process_attributes_types(
@@ -242,28 +242,30 @@ def validate_custom_attributes_update(
     """Validate custom attributes update over schema.
 
     The custom attributes left out of the update keep their current values, the start of a $-time
-    dimension among them.
+    dimension among them. Neither given dictionary is changed: the result is a new one.
 
     :param schema: ArraySchema or VArraySchema instance
     :param primary_attributes: (V)Array primary attributes
     :param custom_attributes: old custom attributes
     :param attributes: new custom attributes to validate
-    :returns: validated attributes: the given ones and the current values of the others
-    :raises DekerValidationError: if no attributes are given, a name is primary or not in the schema, or a value has
+    :returns: a new dictionary of the validated attributes: the given ones in their order, then the current values
+      of the others in the order of the schema; the datetimes in UTC
+    :raises DekerAttributesError: if no attributes are given, a name is primary or not in the schema, or a value has
       a wrong type
     """
     if not attributes:
-        raise DekerValidationError("No attributes passed for update", parameters=__dictionaries(False, True))
+        raise DekerAttributesError("No attributes passed for update", dictionaries=__dictionaries(False, True))
+    updated = {**attributes}  # a shallow copy is enough: the schema allows immutable values only
     for attr in schema.attributes or ():
-        if not attr.primary and attr.name not in attributes:
-            attributes[attr.name] = custom_attributes[attr.name]
+        if not attr.primary and attr.name not in updated:
+            updated[attr.name] = custom_attributes[attr.name]
 
     try:
-        process_attributes(schema, primary_attributes, attributes)
-    except DekerValidationError as e:
-        e.parameters = __dictionaries(False, True)  # the update is given the custom attributes only
+        process_attributes(schema, primary_attributes, updated)
+    except DekerAttributesError as e:
+        e.dictionaries = __dictionaries(False, True)  # the update is given the custom attributes only
         raise
-    return attributes
+    return updated
 
 
 def is_valid_uuid(id_: str) -> bool:

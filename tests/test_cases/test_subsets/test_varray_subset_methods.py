@@ -34,7 +34,9 @@ from deker.collection import Collection
 from deker.errors import (
     DekerArrayError,
     DekerCancelledError,
+    DekerCollectionNotExistsError,
     DekerCriticalError,
+    DekerIndexError,
     DekerInstanceNotExistsError,
     DekerLockError,
     DekerSubsetError,
@@ -1193,7 +1195,7 @@ class TestVSubsetArrayWorkers:
     @pytest.mark.parametrize(
         ("data", "error"),
         [
-            (np.zeros((2, 2, 2)), IndexError),  # wrong shape
+            (np.zeros((2, 2, 2)), DekerIndexError),  # wrong shape
             (np.zeros((5, 5, 5), dtype=np.int8), DekerArrayError),  # wrong dtype
             ("text", DekerArrayError),  # not an array at all
         ],
@@ -1790,7 +1792,7 @@ class TestVSubsetForXArray:
         ],
     )
     def test_not_described_subset_raises(self, not_described_varray, index_exp):
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             assert not_described_varray[index_exp]
 
     @pytest.mark.parametrize(
@@ -1806,7 +1808,7 @@ class TestVSubsetForXArray:
         ],
     )
     def test_described_vsubset_raises(self, full_described_varray, index_exp):
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             assert full_described_varray[index_exp]
 
     @pytest.mark.parametrize(
@@ -1823,7 +1825,7 @@ class TestVSubsetForXArray:
         ],
     )
     def test_not_described_vsubset_raises(self, not_described_varray, index_exp):
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             assert not_described_varray[index_exp]
 
 
@@ -1923,11 +1925,17 @@ class TestVSubsetSteps:
         varray_step_cases(every_grid=False),
         indirect=["stepped_varray_collection"],
     )
-    def test_wrong_shape_raises(self, stepped_varray: VArray, index_exp: Slice):
+    @pytest.mark.parametrize("as_list", [False, True], ids=["numpy", "list"])
+    def test_wrong_shape_raises(self, stepped_varray: VArray, index_exp: Slice, as_list: bool):
+        """Data that does not fit the subset raises ``DekerIndexError``, an ``IndexError`` too; nothing is written."""
         vsubset = stepped_varray[index_exp]
-        wrong = np.zeros(tuple(n + 1 for n in vsubset.shape))
-        with pytest.raises(IndexError):
-            vsubset.update(wrong)
+        wrong_shape = tuple(n + 1 for n in vsubset.shape)
+        before = stepped_varray[:].read()
+        with pytest.raises(IndexError) as error:
+            vsubset.update(np.zeros(wrong_shape).tolist() if as_list else np.zeros(wrong_shape))
+        assert type(error.value) is DekerIndexError
+        assert str(error.value) == f"Invalid data shape: {wrong_shape}; {vsubset.shape} expected"
+        assert np.array_equal(stepped_varray[:].read(), before, equal_nan=True)
 
 
 class DatasetAccessLog:
@@ -2243,6 +2251,28 @@ class MoveAwayOnFirstWrite:
         return self.method(array, *args, **kwargs)
 
 
+class MoveTheCollectionAwayOnFirstWrite:
+    """Stand for ``update`` of the Arrays adapter: the first call moves the directory of the collection away, as its
+    deletion meanwhile does; every call does the real work then.
+
+    :param method: the real method
+    :param collection: the directory of the collection
+    :param target: where the directory is moved to
+    """
+
+    def __init__(self, method, collection: Path, target: Path) -> None:
+        self.method = method
+        self.collection = collection
+        self.target = target
+        self.calls = 0
+
+    def __call__(self, array, *args, **kwargs):
+        self.calls += 1
+        if self.calls == 1:
+            self.collection.rename(self.target)
+        return self.method(array, *args, **kwargs)
+
+
 class TestVSubsetOfAVArrayWhoseFileIsGone:
     """A VArray whose json file is gone does not exist; an Array gone from a living VArray is a partial write."""
 
@@ -2267,6 +2297,33 @@ class TestVSubsetOfAVArrayWhoseFileIsGone:
             f"{subset} doesn't exist, create new or get an instance again to be able to call VSubset.{operation}"
         )
         assert file.parent.is_dir()
+
+    @pytest.mark.parametrize("operation", ["read", "update", "clear"])
+    def test_collection_deleted_before_the_call(self, inserted_varray: VArray, operation: str):
+        """The collection of the VArray is deleted: the subset tells that the collection does not exist."""
+        subset = inserted_varray[:]
+        inserted_varray._collection.delete()
+        args = (1.0,) if operation == "update" else ()
+        with pytest.raises(DekerCollectionNotExistsError) as error:
+            getattr(subset, operation)(*args)
+        assert type(error.value) is DekerCollectionNotExistsError
+        assert str(error.value) == f"Collection {inserted_varray.collection} does not exist at this storage"
+
+    @pytest.mark.timeout(60)
+    def test_collection_deleted_during_the_write(self, inserted_varray: VArray, one_worker, tmp_path: Path, mocker):
+        """The Arrays meet the collection gone: the write tells that the collection does not exist."""
+        adapter = inserted_varray._VArray__array_adapter
+        collection = adapter.collection_path
+        deletion = MoveTheCollectionAwayOnFirstWrite(adapter.update, collection, tmp_path / "away")
+        mocker.patch.object(adapter, "update", side_effect=deletion)
+        subset = inserted_varray[:]
+        try:
+            with pytest.raises(DekerCollectionNotExistsError) as error:
+                subset.update(7.0)
+            assert str(error.value) == f"Collection {inserted_varray.collection} does not exist at this storage"
+            assert deletion.calls == 1  # the next Arrays are not found any more, their creation is refused
+        finally:
+            (tmp_path / "away").rename(collection)  # put back for the deletion of the fixture
 
     @pytest.mark.timeout(60)
     def test_varray_deleted_during_the_write(self, inserted_varray: VArray, one_worker, tmp_path: Path, mocker):
@@ -2353,6 +2410,50 @@ class TestVSubsetOfAVArrayWhoseFileIsGone:
             subset.update(np.zeros(subset.shape))
         assert str(error.value) == NOT_EXISTING_VSUBSET.format(subset=subset)
         assert is_deleted.call_count == 2
+
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            pytest.param(DekerInstanceNotExistsError("gone"), id="array-not-existing"),
+            pytest.param(DekerCollectionNotExistsError("gone"), id="collection-not-existing"),
+        ],
+    )
+    @pytest.mark.parametrize("collection_deleted", [True, False], ids=["collection-deleted", "collection-in-place"])
+    def test_missing_array_of_a_deleted_varray_asks_its_collection(
+        self, inserted_varray: VArray, mocker, failure: Exception, collection_deleted: bool
+    ):
+        """The VArray is found deleted on the way of the error: its collection decides which error it is."""
+        subset = inserted_varray[:]
+        arrays = len(subset._VSubset__arrays)
+        mocker.patch.object(VSubset, "_VSubset__update_array_data", side_effect=[failure] + [None] * (arrays - 1))
+        mocker.patch.object(VSubset, "_is_deleted", side_effect=[False, True])
+        asked = mocker.patch.object(Collection, "_is_deleted", return_value=collection_deleted)
+        expected = DekerCollectionNotExistsError if collection_deleted else DekerInstanceNotExistsError
+        with pytest.raises(expected) as error:
+            subset.update(np.zeros(subset.shape))
+        assert type(error.value) is expected
+        if collection_deleted:
+            assert str(error.value) == f"Collection {inserted_varray.collection} does not exist at this storage"
+        else:
+            assert str(error.value) == NOT_EXISTING_VSUBSET.format(subset=subset)
+        assert asked.call_count == 1
+
+    def test_missing_collection_of_a_living_varray_is_a_partial_write(self, inserted_varray: VArray, mocker):
+        """An Array tells that the collection does not exist, the VArray is there: the collection is not asked."""
+        subset = inserted_varray[:]
+        arrays = len(subset._VSubset__arrays)
+        failures = [DekerCollectionNotExistsError("gone")] + [None] * (arrays - 1)
+        mocker.patch.object(VSubset, "_VSubset__update_array_data", side_effect=failures)
+        is_deleted = mocker.patch.object(VSubset, "_is_deleted", return_value=False)
+        asked = mocker.spy(Collection, "_is_deleted")
+        with pytest.raises(DekerVSubsetError) as error:
+            subset.update(np.zeros(subset.shape))
+        assert error.value.message == (
+            f"{subset!s} is written partly: 1 of {arrays} Arrays failed, the others are written"
+        )
+        assert [text.split("(")[0] for text in error.value.exceptions] == ["DekerCollectionNotExistsError"]
+        assert is_deleted.call_count == 2
+        assert asked.call_count == 0
 
     def test_missing_array_of_a_living_varray_with_a_lock_error_is_a_partial_write(
         self, inserted_varray: VArray, mocker

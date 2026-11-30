@@ -9,9 +9,13 @@ from cantok import SimpleToken, TimeoutToken
 from deker_tools.cancel import TokenCancelledError, TokenTimeoutError
 
 from deker.errors import (
+    DekerArrayAlreadyExistsError,
+    DekerArrayError,
+    DekerAttributesError,
     DekerBaseApplicationError,
     DekerCancelledError,
     DekerCriticalError,
+    DekerIndexError,
     DekerLockError,
     DekerTimeoutError,
     DekerTrashError,
@@ -39,32 +43,137 @@ class TestDekerVSubsetError:
 
 
 class TestDekerValidationError:
-    """The validation error names the dictionaries of the arguments it is in; its text and its args are as before."""
+    """The validation error is a plain error again: it names no dictionaries and takes no keyword arguments."""
+
+    def test_names_no_dictionaries(self):
+        error = DekerValidationError("bad")
+        assert str(error) == "bad"
+        assert error.args == ("bad",)
+        assert not hasattr(error, "parameters")
+        assert not hasattr(error, "dictionaries")
+
+    @pytest.mark.parametrize("keyword", ["parameters", "dictionaries"])
+    def test_takes_no_keyword_arguments(self, keyword: str):
+        with pytest.raises(TypeError):
+            DekerValidationError("bad", **{keyword: ("custom_attributes",)})
+
+
+@pytest.mark.parametrize(
+    ("error_class", "array_error"),
+    [
+        pytest.param(DekerAttributesError, False, id="attributes"),
+        pytest.param(DekerArrayAlreadyExistsError, True, id="already-exists"),
+    ],
+)
+def test_precise_validation_errors_are_validation_errors(error_class: type[DekerValidationError], array_error: bool):
+    """The precise errors are caught as validation errors, as before; only the existing array is an array error too."""
+    assert issubclass(error_class, DekerValidationError)
+    assert issubclass(error_class, DekerArrayError) is array_error
+    assert not issubclass(DekerValidationError, error_class)
+    assert not issubclass(DekerArrayError, error_class)
+
+
+class TestDekerAttributesError:
+    """The error of the attributes names the dictionaries of the arguments it is in; its text and its args are plain."""
 
     @pytest.mark.parametrize(
-        ("keywords", "parameters"),
+        ("keywords", "dictionaries"),
         [
             pytest.param({}, (), id="not-given"),
-            pytest.param({"parameters": ("custom_attributes",)}, ("custom_attributes",), id="one"),
+            pytest.param({"dictionaries": ("custom_attributes",)}, ("custom_attributes",), id="one"),
             pytest.param(
-                {"parameters": ("primary_attributes", "custom_attributes")},
+                {"dictionaries": ("primary_attributes", "custom_attributes")},
                 ("primary_attributes", "custom_attributes"),
                 id="both",
             ),
         ],
     )
-    def test_parameters_survive_pickle_and_copy(self, keywords: dict, parameters: tuple):
-        """The errors cross the processes pickled: the text and the parameters come back."""
-        error = DekerValidationError("bad", **keywords)
-        assert error.parameters == parameters
+    def test_dictionaries_survive_pickle_and_copy(self, keywords: dict, dictionaries: tuple):
+        """The errors cross the processes pickled: the text and the dictionaries come back."""
+        error = DekerAttributesError("bad", **keywords)
+        assert error.dictionaries == dictionaries
         assert str(error) == "bad"
         assert error.args == ("bad",)
-        assert repr(error) == "DekerValidationError('bad')"
+        assert repr(error) == "DekerAttributesError('bad')"
         for twin in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
-            assert type(twin) is DekerValidationError
+            assert type(twin) is DekerAttributesError
             assert str(twin) == "bad"
             assert twin.args == ("bad",)
-            assert twin.parameters == parameters
+            assert twin.dictionaries == dictionaries
+
+    def test_dictionaries_are_keyword_only(self):
+        error = DekerAttributesError("bad", ("custom_attributes",))
+        assert error.args == ("bad", ("custom_attributes",))
+        assert error.dictionaries == ()
+
+
+class TestDekerArrayAlreadyExistsError:
+    """The error of an array that exists already is a validation error and an array error with its text."""
+
+    MESSAGE = "Array with id 0c4b4ac1-0e1e-4a3e-9d0e-1a5b2f3c4d5e already exists in collection c"
+
+    def test_survives_pickle_and_copy(self):
+        error = DekerArrayAlreadyExistsError(self.MESSAGE)
+        assert repr(error) == f"DekerArrayAlreadyExistsError({self.MESSAGE!r})"
+        for twin in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
+            assert type(twin) is DekerArrayAlreadyExistsError
+            assert str(twin) == self.MESSAGE
+            assert not hasattr(twin, "dictionaries")
+
+    def test_validation_error_comes_first(self):
+        """A handler looked up along the bases finds the validation error before the array error."""
+        assert DekerArrayAlreadyExistsError.__mro__[:4] == (
+            DekerArrayAlreadyExistsError,
+            DekerValidationError,
+            DekerArrayError,
+            DekerBaseApplicationError,
+        )
+
+    @pytest.mark.parametrize("caught", [DekerValidationError, DekerArrayError, DekerBaseApplicationError])
+    def test_caught_by_each_base(self, caught: type[DekerBaseApplicationError]):
+        with pytest.raises(caught) as error:
+            raise DekerArrayAlreadyExistsError(self.MESSAGE)
+        assert type(error.value) is DekerArrayAlreadyExistsError
+
+
+class TestDekerIndexError:
+    """The error of a wrong index or of data that does not fit the index is an error of DEKER and an ``IndexError``."""
+
+    MESSAGE = "Dimension x wrong indexing: 10 is out of range"
+
+    @pytest.mark.parametrize(
+        ("base", "expected"),
+        [
+            pytest.param(DekerBaseApplicationError, True, id="deker"),
+            pytest.param(IndexError, True, id="index"),
+            pytest.param(LookupError, True, id="lookup"),
+            pytest.param(DekerArrayError, False, id="not-array"),
+            pytest.param(DekerValidationError, False, id="not-validation"),
+            pytest.param(KeyError, False, id="not-key"),
+        ],
+    )
+    def test_bases(self, base: type[Exception], expected: bool):
+        assert issubclass(DekerIndexError, base) is expected
+        assert not issubclass(base, DekerIndexError)
+
+    def test_deker_error_comes_first(self):
+        assert DekerIndexError.__mro__[:3] == (DekerIndexError, DekerBaseApplicationError, IndexError)
+
+    @pytest.mark.parametrize("caught", [IndexError, DekerBaseApplicationError, LookupError])
+    def test_old_handlers_catch_it(self, caught: type[Exception]):
+        """Code that catches the built-in ``IndexError`` goes on catching it."""
+        with pytest.raises(caught) as error:
+            raise DekerIndexError(self.MESSAGE)
+        assert type(error.value) is DekerIndexError
+        assert str(error.value) == self.MESSAGE
+
+    def test_survives_pickle_and_copy(self):
+        error = DekerIndexError(self.MESSAGE)
+        assert repr(error) == f"DekerIndexError({self.MESSAGE!r})"
+        for twin in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
+            assert type(twin) is DekerIndexError
+            assert str(twin) == self.MESSAGE
+            assert twin.args == (self.MESSAGE,)
 
 
 class TestCancellationErrors:

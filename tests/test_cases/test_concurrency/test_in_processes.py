@@ -35,6 +35,7 @@ from deker.client import Client
 from deker.collection import Collection
 from deker.errors import (
     DekerCollectionAlreadyExistsError,
+    DekerCollectionNotExistsError,
     DekerInstanceNotExistsError,
     DekerLockError,
     DekerValidationError,
@@ -1318,8 +1319,9 @@ def create_arrays(uri: str, collection_name: str, ready, stop, gate, busy, resul
     :param stop: event that ends the loop
     :param gate: event that lets the creators work: cleared, it holds them between the creations
     :param busy: shared number of the creators that are creating
-    :param results: queue for the numbers of the created Arrays, of the creations refused as not existing, and the
-      other errors
+    :param results: queue for the numbers of the created Arrays, of the creations refused as not existing (the
+      collection deleted, or a directory inside it gone with the clearing or with a collection of the same name created
+      anew), and the other errors
     """
     created = refused = 0
     failed: list[str] = []
@@ -1332,7 +1334,7 @@ def create_arrays(uri: str, collection_name: str, ready, stop, gate, busy, resul
             try:
                 collection.create()
                 created += 1
-            except DekerInstanceNotExistsError:
+            except (DekerCollectionNotExistsError, DekerInstanceNotExistsError):
                 refused += 1
             except Exception as e:
                 failed.append(repr(e))

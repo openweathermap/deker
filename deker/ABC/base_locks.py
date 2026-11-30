@@ -141,6 +141,7 @@ class BaseLock(SelfLoggerMixin, ABC):
         :raises DekerLockError: if the file is not released within the timeout
         :raises TokenCancelledError: if the operation is cancelled while it waits
         :raises DekerInstanceNotExistsError: if the file or the directory does not exist; nothing is waited for
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         path = self.get_path()
         if path is None or self._try_acquire(path):  # pragma: no cover  # a waiting lock always has a path

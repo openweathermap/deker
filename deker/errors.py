@@ -84,16 +84,33 @@ class DekerFilterError(DekerBaseApplicationError):
 
 
 class DekerValidationError(DekerBaseApplicationError):
-    """If something goes wrong during validation.
+    """If something goes wrong during validation."""
+
+    pass
+
+
+class DekerAttributesError(DekerValidationError):
+    """If the attributes of an ``Array`` or a ``VArray`` do not fit the schema of its collection.
 
     :param args: the message, as of any exception
-    :param parameters: names of the dictionaries of the arguments the error is in - ``primary_attributes``, then
-      ``custom_attributes``; empty if the error is not in them
+    :param dictionaries: names of the dictionaries of the arguments the error is in - ``primary_attributes``, then
+      ``custom_attributes``. DEKER always names them; the default lets ``pickle`` and ``copy`` make the error again
+      from its message, and then they put the names back
     """
 
-    def __init__(self, *args: object, parameters: tuple[str, ...] = ()) -> None:
+    def __init__(self, *args: object, dictionaries: tuple[str, ...] = ()) -> None:
         super().__init__(*args)
-        self.parameters = parameters
+        self.dictionaries = dictionaries
+
+
+class DekerArrayAlreadyExistsError(DekerValidationError, DekerArrayError):
+    """If an ``Array`` or a ``VArray`` with the same primary attributes or the same id already exists.
+
+    It is a ``DekerValidationError`` first, the request is refused as a wrong one, and a ``DekerArrayError`` too,
+    as the creation of an existing array was before.
+    """
+
+    pass
 
 
 class DekerIntegrityError(DekerBaseApplicationError):
@@ -167,6 +184,13 @@ class DekerExceptionGroup(DekerBaseApplicationError):
 
 class DekerMemoryError(DekerBaseApplicationError, MemoryError):
     """Early memory overflow exception."""
+
+
+class DekerIndexError(DekerBaseApplicationError, IndexError):
+    """If an index expression does not fit an ``Array`` or a ``VArray``, or the data do not fit the subset.
+
+    It is an ``IndexError`` too, so the code that catches the built-in error goes on catching it.
+    """
 
 
 class DekerVSubsetError(DekerSubsetError, DekerExceptionGroup):

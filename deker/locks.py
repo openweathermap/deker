@@ -88,6 +88,7 @@ class LockWithArrayMixin(Generic[T]):
         :returns: the held flock
         :raises DekerLockError: if the file is held by another holder
         :raises DekerInstanceNotExistsError: if the file does not exist, or is gone once the flock is taken
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         while True:
             lock = Flock(path, shared)
@@ -127,6 +128,7 @@ class ReadArrayLock(LockWithArrayMixin[ArrayFromArgs], BaseLock):
         :param path: path to the main file
         :raises DekerLockError: if the file is held exclusively by a writer
         :raises DekerInstanceNotExistsError: if the file does not exist
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         if path is None:  # pragma: no cover
             raise DekerLockError(f"{self.__class__.__name__} has no path to lock")
@@ -154,6 +156,7 @@ class WaitingReadArrayLock(ReadArrayLock):
         :raises DekerLockError: if the writer does not release the file within the timeout of the operation
         :raises TokenCancelledError: if the operation is cancelled while it waits
         :raises DekerInstanceNotExistsError: if the file does not exist; nothing is waited for
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         self._wait_and_acquire(func_kwargs, f"{self.array} is locked by a writer")
 
@@ -163,6 +166,7 @@ class WaitingReadArrayLock(ReadArrayLock):
         :param path: path to the main file
         :raises DekerLockError: if the file is held exclusively by a writer
         :raises DekerInstanceNotExistsError: if the file does not exist
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         if not self.lock:
             super().acquire(path)
@@ -189,6 +193,7 @@ class ClearingArrayLock(LockWithArrayMixin["Array"], BaseLock):
         :param path: the directory of the main file
         :raises DekerLockError: if another full clearing holds the directory
         :raises DekerInstanceNotExistsError: if the directory does not exist
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         :raises DekerCriticalError: if the collections directory of the storage does not exist
         """
         if self.lock or path is None:
@@ -208,6 +213,7 @@ class ClearingArrayLock(LockWithArrayMixin["Array"], BaseLock):
         :raises DekerLockError: if the directory is not released within the timeout of the operation
         :raises TokenCancelledError: if the operation is cancelled while it waits
         :raises DekerInstanceNotExistsError: if the directory does not exist; nothing is waited for
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         self._wait_and_acquire(func_kwargs, f"{self.array} is locked by another clearing")
 
@@ -234,6 +240,7 @@ class WriteArrayLock(LockWithArrayMixin["Array"], BaseLock):
         :param path: path to the main file
         :raises DekerLockError: if the file is held by another holder
         :raises DekerInstanceNotExistsError: if the file does not exist
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         if not self.lock and path:
             self.lock = self._flock(path)
@@ -245,6 +252,7 @@ class WriteArrayLock(LockWithArrayMixin["Array"], BaseLock):
         :param func_kwargs: keyword arguments of method call: ``timeout`` and ``token`` of the operation
         :raises DekerLockError: if the file is not released within the timeout of the operation
         :raises DekerInstanceNotExistsError: if the file does not exist; nothing is waited for
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         self._wait_and_acquire(func_kwargs, f"{self.array} is locked by its readers or a writer")
 
@@ -300,6 +308,7 @@ class ArrayCreationLock:
         :param collections: the collections directory of the storage
         :returns: ``True`` if the flock is held now
         :raises DekerInstanceNotExistsError: if the directory does not exist
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         flock = Flock(path)
         try:
@@ -318,6 +327,7 @@ class ArrayCreationLock:
         :raises DekerLockError: if the flock is not taken within the timeout
         :raises TokenCancelledError: if the write is cancelled while it waits
         :raises DekerInstanceNotExistsError: if the directory of the VArray does not exist
+        :raises DekerCollectionNotExistsError: if the collection is deleted
         """
         if self.path is None or is_sentinel(self.collections):  # the server keeps its own order of creation
             return self
@@ -408,8 +418,10 @@ class CollectionLock(BaseLock):
                 return
             except FileNotFoundError:
                 check_storage_directory(collections)  # the directory is gone: made again, unless the storage is gone
-                if os.path.lexists(directory) and not os.path.exists(directory):
-                    # a symlink to nothing, not a directory taken away: a retry would never find the file
+                if os.path.islink(directory):
+                    # a symlink to nothing, not a directory taken away: a retry would never find the file. One look
+                    # at the name itself: two looks, with a deletion and another creation between them, took a plain
+                    # directory that comes and goes for such a symlink
                     raise DekerInstanceNotExistsError(f"{self.get_path()} doesn't exist") from None
 
     def get_result(self, func: Callable, args: Any, kwargs: Any) -> Any:

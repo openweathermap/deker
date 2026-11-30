@@ -34,7 +34,13 @@ from deker_tools.typings import Sentinel, SentinelType, is_sentinel
 
 from deker.ABC.base_subset import BaseSubset
 from deker.dimensions import Dimension, TimeDimension
-from deker.errors import DekerInvalidSchemaError, DekerMetaDataError, DekerValidationError, TokenErrorConverter
+from deker.errors import (
+    DekerIndexError,
+    DekerInvalidSchemaError,
+    DekerMetaDataError,
+    DekerValidationError,
+    TokenErrorConverter,
+)
 from deker.log import SelfLoggerMixin
 from deker.schemas import ArraySchema, VArraySchema
 from deker.tools.array import check_memory, get_id
@@ -68,7 +74,8 @@ class _FancySlicer:
           string or a timestamp is converted against the start and the step of the axis
         :param dimension: TimeDimension instance
         :returns: index of the value in the dimension
-        :raises IndexError: if the value is a timedelta, of another type, not on the step of the axis or out of range
+        :raises DekerIndexError: if the value is a timedelta, of another type, not on the step of the axis or out of
+          range
         """
         if isinstance(value, int):
             return value
@@ -77,12 +84,12 @@ class _FancySlicer:
         step = dimension.step
 
         if isinstance(value, timedelta):
-            raise IndexError(
+            raise DekerIndexError(
                 f"TimeDimension {dimension.name} wrong indexing: a timedelta is a step, not a position; got {value}"
             )
 
         if not isinstance(value, (float, str, datetime)):
-            raise IndexError(f"TimeDimension {dimension} wrong value: {value} of type {type(value)}")
+            raise DekerIndexError(f"TimeDimension {dimension} wrong value: {value} of type {type(value)}")
 
         try:
             dt = get_utc(value)
@@ -90,16 +97,16 @@ class _FancySlicer:
 
             # if passed timestamp/iso-string does not match step size
             if remainder := int(((dt - start) % step).total_seconds()):
-                raise IndexError(
+                raise DekerIndexError(
                     f"TimeDimension {dimension.name} wrong indexing: "
                     f"{dimension.name} has no index {position}.{remainder}"
                 )
 
             if position < 0 or position > dimension.size:
-                raise IndexError(f"{dimension.__class__.__name__} {dimension.name} out of range: {position}")
+                raise DekerIndexError(f"{dimension.__class__.__name__} {dimension.name} out of range: {position}")
             return position
         except (ValueError, TypeError) as e:
-            raise IndexError(f"TimeDimension {dimension} wrong value: {value} of type {type(value)}; {e}")
+            raise DekerIndexError(f"TimeDimension {dimension} wrong value: {value} of type {type(value)}; {e}")
 
     @staticmethod
     def _convert_value_for_dimension(value: FancySlice, dimension: Dimension) -> int:
@@ -109,33 +116,36 @@ class _FancySlicer:
           among the labels, a float on the scale
         :param dimension: Dimension instance
         :returns: index of the value in the dimension
-        :raises IndexError: if the axis has no labels or scale for the value, the value is not on it or out of range
+        :raises DekerIndexError: if the axis has no labels or scale for the value, the value is not on it or out of
+          range
         """
         if isinstance(value, int):
             return value
 
         if isinstance(value, str):
             if not dimension.labels:
-                raise IndexError(f"Dimension {dimension.name} wrong indexing: {dimension.name} has no labels")
+                raise DekerIndexError(f"Dimension {dimension.name} wrong indexing: {dimension.name} has no labels")
             dim_pos = dimension.labels.name_to_index(value)
             if dim_pos is None:
-                raise IndexError(f"Dimension {dimension.name} wrong indexing: {dimension.name} has no label {value}")
+                raise DekerIndexError(
+                    f"Dimension {dimension.name} wrong indexing: {dimension.name} has no label {value}"
+                )
         elif isinstance(value, float):
             if not dimension.scale:
-                raise IndexError(f"Dimension {dimension.name} wrong indexing: {dimension.name} has no scale")
+                raise DekerIndexError(f"Dimension {dimension.name} wrong indexing: {dimension.name} has no scale")
 
             # if passed float does not match scale step size
             if remainder := (value - dimension.scale.start_value) % dimension.scale.step:
-                raise IndexError(
+                raise DekerIndexError(
                     f"Dimension {dimension.name} wrong indexing: {dimension.name} has no index {remainder}"
                 )
 
             dim_pos = int((value - dimension.scale.start_value) // dimension.scale.step)
 
         else:
-            raise IndexError(f"Dimension {dimension.name} wrong indexing: {value} of {type(value)}")
+            raise DekerIndexError(f"Dimension {dimension.name} wrong indexing: {value} of {type(value)}")
         if dim_pos < 0 or dim_pos >= dimension.size:
-            raise IndexError(f"Dimension {dimension.name} wrong indexing: {value} is out of range")
+            raise DekerIndexError(f"Dimension {dimension.name} wrong indexing: {value} is out of range")
         return dim_pos
 
     @staticmethod
@@ -150,40 +160,40 @@ class _FancySlicer:
         :param step: step of the slice
         :param dimension: dimension the slice applies to
         :returns: index step, ``None`` if the step is not set
-        :raises IndexError: if the step is zero, a boolean, of a kind the axis does not accept or not a multiple
+        :raises DekerIndexError: if the step is zero, a boolean, of a kind the axis does not accept or not a multiple
         """
         if step is None:
             return None
         name = f"{dimension.__class__.__name__} {dimension.name}"
         if isinstance(step, bool):
-            raise IndexError(f"{name} wrong indexing: step shall not be a boolean")
+            raise DekerIndexError(f"{name} wrong indexing: step shall not be a boolean")
         if isinstance(step, int):
             if step == 0:
-                raise IndexError(f"{name} wrong indexing: step shall not be zero")
+                raise DekerIndexError(f"{name} wrong indexing: step shall not be zero")
             return step
         if isinstance(dimension, TimeDimension):
             if not isinstance(step, timedelta):
-                raise IndexError(f"{name} wrong indexing: step shall be an integer or a timedelta, got {step!r}")
+                raise DekerIndexError(f"{name} wrong indexing: step shall be an integer or a timedelta, got {step!r}")
             if step == timedelta(0):
-                raise IndexError(f"{name} wrong indexing: step shall not be zero")
+                raise DekerIndexError(f"{name} wrong indexing: step shall not be zero")
             if step % dimension.step != timedelta(0):
-                raise IndexError(
+                raise DekerIndexError(
                     f"{name} wrong indexing: step {step} is not a multiple of the axis step {dimension.step}"
                 )
             return int(step // dimension.step)
         if isinstance(step, float):
             if dimension.scale is None:
-                raise IndexError(f"{name} wrong indexing: {dimension.name} has no scale for a float step")
+                raise DekerIndexError(f"{name} wrong indexing: {dimension.name} has no scale for a float step")
             if step == 0.0:
-                raise IndexError(f"{name} wrong indexing: step shall not be zero")
+                raise DekerIndexError(f"{name} wrong indexing: step shall not be zero")
             ratio = step / dimension.scale.step
             index_step = round(ratio)
             if index_step == 0 or abs(ratio - index_step) > 1e-9:
-                raise IndexError(
+                raise DekerIndexError(
                     f"{name} wrong indexing: step {step} is not a multiple of the scale step {dimension.scale.step}"
                 )
             return int(index_step)
-        raise IndexError(f"{name} wrong indexing: step shall be an integer or a float, got {step!r}")
+        raise DekerIndexError(f"{name} wrong indexing: step shall be an integer or a float, got {step!r}")
 
     def _convert_fancy_slice(self, slice_: slice, dimension: TimeDimension | Dimension) -> slice:
         """Convert FancySlice to slice.
@@ -194,18 +204,18 @@ class _FancySlicer:
         :param slice_: FancySlice to be converted into slice
         :param dimension: TimeDimension or Dimension instance
         :returns: plain ``slice`` with integer positions
-        :raises IndexError: if the bounds are booleans, of different types or not on the axis
+        :raises DekerIndexError: if the bounds are booleans, of different types or not on the axis
         """
         name = f"{dimension.__class__.__name__} {dimension.name}"
         if any(isinstance(value, bool) for value in (slice_.start, slice_.stop, slice_.step)):
-            raise IndexError(f"{name} wrong indexing: booleans are not valid in a slice")
+            raise DekerIndexError(f"{name} wrong indexing: booleans are not valid in a slice")
 
         if all(st is not None for st in (slice_.start, slice_.stop)) and not type(  # noqa: E721,E714
             slice_.start
         ) is type(  # noqa: E721,RUF100
             slice_.stop
         ):
-            raise IndexError(f"'start' and 'stop' of {name} slice shall be of the same type")
+            raise DekerIndexError(f"'start' and 'stop' of {name} slice shall be of the same type")
 
         step = self._convert_step(slice_.step, dimension)
         positions: list[int | None] = []
@@ -234,7 +244,7 @@ class _FancySlicer:
         :param item: a slice, a datetime, a float or a string
         :param dimension: the axis
         :returns: the position or the plain slice
-        :raises IndexError: if the index is not on the axis
+        :raises DekerIndexError: if the index is not on the axis
         """
         if isinstance(item, slice):
             val = self._convert_fancy_slice(item, dimension)
@@ -247,7 +257,7 @@ class _FancySlicer:
                 else self._convert_value_for_dimension(item, dimension)
             )
         else:
-            raise IndexError(f"{dimension.__class__.__name__} {dimension.name} wrong indexing: {item}")
+            raise DekerIndexError(f"{dimension.__class__.__name__} {dimension.name} wrong indexing: {item}")
 
         return val
 
@@ -435,11 +445,13 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC, Generic[SubsetT]
 
         This method accepts attributes that should be changed.
         Any attribute that is not in the given dict will be kept in the object attributes without any change.
+        The given dict is not changed: the object keeps a new one, so the same dict may update several arrays.
 
         :param attributes: attributes for updating
         :param timeout: seconds to wait for the lock of the array; not given - ``write_lock_timeout`` of the client
-        :raises DekerValidationError: if no attributes are passed, an attribute is not in the schema, is primary
-          or has a wrong type, or the timeout is not a positive integer
+        :raises DekerAttributesError: if no attributes are passed, an attribute is not in the schema, is primary
+          or has a wrong type
+        :raises DekerValidationError: if the timeout is not a positive integer
         :raises DekerLockError: if the array is not released within the timeout
         :raises DekerCancelledError: if the update is cancelled before it started
         """
@@ -521,17 +533,17 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC, Generic[SubsetT]
 
         :param element: one plain index of the expression
         :param dim: the axis it applies to
-        :raises IndexError: if the index is an integer out of range
+        :raises DekerIndexError: if the index is an integer out of range
         """
         if isinstance(element, int) and not -dim.size <= element < dim.size:
-            raise IndexError(f"{dim.__class__.__name__} {dim.name} wrong indexing: {element} is out of range")
+            raise DekerIndexError(f"{dim.__class__.__name__} {dim.name} wrong indexing: {element} is out of range")
 
     def _get_fancy_item(self, item: FancySlice) -> Slice:
         """Convert an index expression with labels, scale values and datetimes into plain indices.
 
         :param item: index expression
         :returns: the same expression with integers and plain slices
-        :raises IndexError: if a value is not on its axis or is out of range
+        :raises DekerIndexError: if a value is not on its axis or is out of range, or there are more indices than axes
         """
         if isinstance(item, tuple):
             fancy_items: list[slice | int | EllipsisType] = []
@@ -541,7 +553,10 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC, Generic[SubsetT]
                 if i is ...:
                     fancy_items.append(i)
                     continue
-                dim = self.dimensions[n] if n < ellipsis_at else self.dimensions[n - len(item)]
+                try:
+                    dim = self.dimensions[n] if n < ellipsis_at else self.dimensions[n - len(item)]
+                except IndexError as e:  # more indices than axes
+                    raise DekerIndexError(*e.args) from None
                 element = i if self._check_int_or_slice_or_ellipsis(i) else self._fancy_slice_dimensions(i, dim)
                 self._check_position(element, dim)
                 fancy_items.append(element)
@@ -610,7 +625,7 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC, Generic[SubsetT]
 
         :param item: index expression
         :returns: lazy ``Subset`` or ``VSubset`` for the given bounds
-        :raises IndexError: if the expression is invalid, out of range or selects nothing
+        :raises DekerIndexError: if the expression is invalid, out of range or selects nothing
         :raises DekerMemoryError: if the subset does not fit the memory limit of the client
         """
         valid_types = int, float, str, datetime, slice, tuple, type(Ellipsis)
@@ -627,17 +642,20 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC, Generic[SubsetT]
                 )
             )
         ):
-            raise IndexError(
+            raise DekerIndexError(
                 "Only integers, floats, strings, datetime, tuples, slices (`:`) and ellipsis (`...`) are valid indices"
             )
         if isinstance(item, tuple) and item.count(...) > 1:
-            raise IndexError("An index can only have a single ellipsis (`...`)")
+            raise DekerIndexError("An index can only have a single ellipsis (`...`)")
 
         item = self._get_fancy_item(item)
 
-        shape = create_shape_from_slice(self.shape, item)
+        try:
+            shape = create_shape_from_slice(self.shape, item)
+        except IndexError as e:  # deker-tools refuses a zero step of a plain slice
+            raise DekerIndexError(*e.args) from None
         if any(s == 0 for s in shape):
-            raise IndexError(
+            raise DekerIndexError(
                 f"Invalid indexing: some of the axes result in zero length: subset shape {shape}, item {item}"
             )
 

@@ -45,6 +45,7 @@ else:
 
 if TYPE_CHECKING:
     from deker.ABC.base_adapters import IArrayAdapter
+    from deker.collection import Collection
 
 
 class BaseSubset(SelfLoggerMixin, ABC, Generic[ArrayT]):
@@ -187,6 +188,11 @@ class BaseSubset(SelfLoggerMixin, ABC, Generic[ArrayT]):
         :returns: ``True`` if the array does not exist anymore
         """
         return self.__adapter.is_deleted(self.__array)
+
+    @property
+    def _collection(self) -> "Collection":
+        """Get the collection of the array of the subset: the error of a deleted array asks it whether it exists."""
+        return self.__array._collection
 
     @staticmethod
     def __generate_full_scale(dimension: Dimension) -> list:

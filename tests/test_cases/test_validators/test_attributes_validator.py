@@ -11,8 +11,8 @@ from tests.parameters.collection_params import ClientParams
 from deker import ArraySchema, AttributeSchema, DimensionSchema, TimeDimensionSchema, VArraySchema
 from deker.client import Client
 from deker.collection import Collection
-from deker.errors import DekerCollectionAlreadyExistsError, DekerValidationError
-from deker.validators import is_valid_uuid
+from deker.errors import DekerAttributesError, DekerCollectionAlreadyExistsError, DekerValidationError
+from deker.validators import is_valid_uuid, validate_custom_attributes_update
 
 
 @pytest.mark.asyncio
@@ -1007,7 +1007,7 @@ class TestAttributesInTheirOwnDictionary:
 
 
 class TestDictionariesOfAnAttributeError:
-    """``DekerValidationError.parameters`` names the dictionaries of the attributes an error is in.
+    """``DekerAttributesError.dictionaries`` names the dictionaries of the attributes an error is in.
 
     The schema: primary ``a`` (int) and ``pt`` (tuple); custom ``dt`` (datetime, the start of the time dimension),
     ``note`` (str) and ``ct`` (tuple). The texts of the errors are those of before.
@@ -1053,7 +1053,7 @@ class TestDictionariesOfAnAttributeError:
 
     @pytest.mark.parametrize(("kind", "message"), [("Array", "Array"), ("VArray", "Varray")])
     @pytest.mark.parametrize(
-        ("primary_attributes", "custom_attributes", "parameters"),
+        ("primary_attributes", "custom_attributes", "dictionaries"),
         [
             pytest.param({"a": 1}, {}, PRIMARY, id="primary"),
             pytest.param({}, {"note": "x"}, CUSTOM, id="custom"),
@@ -1067,21 +1067,21 @@ class TestDictionariesOfAnAttributeError:
         message: str,
         primary_attributes: dict,
         custom_attributes: dict,
-        parameters: tuple,
+        dictionaries: tuple,
     ):
         collection = self.make_collection(client, kind, with_attributes=False)
         try:
-            with pytest.raises(DekerValidationError) as error:
+            with pytest.raises(DekerAttributesError) as error:
                 collection.create(dict(primary_attributes), dict(custom_attributes))
             assert str(error.value) == f"{message} attributes schema is missing"
-            assert error.value.parameters == parameters
+            assert error.value.dictionaries == dictionaries
             assert list(collection) == []
         finally:
             collection.delete()
 
     @pytest.mark.parametrize("kind", ["Array", "VArray"])
     @pytest.mark.parametrize(
-        ("primary_attributes", "custom_attributes", "message", "parameters"),
+        ("primary_attributes", "custom_attributes", "message", "dictionaries"),
         [
             pytest.param({}, {"dt": START}, "No primary attributes provided", PRIMARY, id="no_primary"),
             pytest.param({"a": 1, "pt": (1,)}, {"a": 1, "dt": START}, SAME, BOTH, id="same_names"),
@@ -1134,14 +1134,14 @@ class TestDictionariesOfAnAttributeError:
         primary_attributes: dict,
         custom_attributes: dict,
         message: str,
-        parameters: tuple,
+        dictionaries: tuple,
     ):
         collection = self.make_collection(client, kind)
         try:
-            with pytest.raises(DekerValidationError) as error:
+            with pytest.raises(DekerAttributesError) as error:
                 collection.create(dict(primary_attributes), dict(custom_attributes))
             assert str(error.value) == message
-            assert error.value.parameters == parameters
+            assert error.value.dictionaries == dictionaries
             assert list(collection) == []
         finally:
             collection.delete()
@@ -1163,13 +1163,114 @@ class TestDictionariesOfAnAttributeError:
         collection = self.make_collection(client, kind)
         try:
             array = collection.create({"a": 1, "pt": (1,)}, {"dt": self.START})
-            with pytest.raises(DekerValidationError) as error:
+            with pytest.raises(DekerAttributesError) as error:
                 array.update_custom_attributes(dict(attributes))
             assert str(error.value) == message
-            assert error.value.parameters == self.CUSTOM
+            assert error.value.dictionaries == self.CUSTOM
             assert array.custom_attributes == {"dt": self.START, "note": None, "ct": None}
         finally:
             collection.delete()
+
+    @pytest.mark.parametrize("kind", ["Array", "VArray"])
+    def test_error_of_another_argument_is_a_plain_validation_error(self, client: Client, kind: str):
+        """The attributes fit the schema, the id does not: the error is not an error of the attributes."""
+        collection = self.make_collection(client, kind)
+        try:
+            with pytest.raises(DekerValidationError) as error:
+                collection.create({"a": 1, "pt": (1,)}, {"dt": self.START}, id_="not-an-id")
+            assert type(error.value) is DekerValidationError
+            assert not hasattr(error.value, "dictionaries")
+            assert list(collection) == []
+        finally:
+            collection.delete()
+
+
+class TestValidateCustomAttributesUpdate:
+    """``validate_custom_attributes_update`` returns a new dictionary and leaves the given ones as they are.
+
+    The schema: primary ``p`` (int); custom ``start`` (datetime, the start of the time dimension), ``note`` (str) and
+    ``tags`` (tuple). The result holds the given attributes first, then the current values of the others in the
+    order of the schema.
+    """
+
+    START = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    LATER = datetime(2026, 2, 1, tzinfo=timezone.utc)
+    CURRENT = {"start": START, "note": "old", "tags": (1, "a")}
+
+    @staticmethod
+    def make_schema(kind: str) -> ArraySchema | VArraySchema:
+        """Make the schema of the kind.
+
+        :param kind: ``Array`` or ``VArray``
+        :returns: the schema
+        """
+        dimensions = [
+            DimensionSchema(name="x", size=4),
+            TimeDimensionSchema(name="t", size=2, start_value="$start", step=timedelta(hours=1)),
+        ]
+        attributes = [
+            AttributeSchema(name="p", dtype=int, primary=True),
+            AttributeSchema(name="start", dtype=datetime, primary=False),
+            AttributeSchema(name="note", dtype=str, primary=False),
+            AttributeSchema(name="tags", dtype=tuple, primary=False),
+        ]
+        if kind == "VArray":
+            return VArraySchema(dtype=float, dimensions=dimensions, vgrid=(2, 1), attributes=attributes)
+        return ArraySchema(dtype=float, dimensions=dimensions, attributes=attributes)
+
+    @pytest.mark.parametrize("kind", ["Array", "VArray"])
+    @pytest.mark.parametrize(
+        ("attributes", "expected"),
+        [
+            pytest.param({"note": "new"}, {"note": "new", "start": START, "tags": (1, "a")}, id="one"),
+            pytest.param(
+                {"tags": (2, None), "note": None}, {"tags": (2, None), "note": None, "start": START}, id="two_unordered"
+            ),
+            pytest.param(
+                {"start": datetime(2026, 1, 1, 3, tzinfo=timezone(timedelta(hours=3)))},
+                {"start": START, "note": "old", "tags": (1, "a")},
+                id="start_out_of_utc",
+            ),
+            pytest.param(
+                {"start": LATER, "note": "n", "tags": ()}, {"start": LATER, "note": "n", "tags": ()}, id="all"
+            ),
+        ],
+    )
+    def test_the_result_is_a_new_dictionary(self, kind: str, attributes: dict, expected: dict):
+        """The result holds the given attributes and the current values of the others; the given ones stay."""
+        given = dict(attributes)  # the parameters are shared by the runs
+        current = dict(self.CURRENT)
+        primary = {"p": 1}
+        result = validate_custom_attributes_update(self.make_schema(kind), primary, current, given)
+        assert repr(result) == repr(expected)  # the values, the UTC of a datetime and the order of the keys
+        assert result is not given
+        assert result is not current
+        assert repr(given) == repr(attributes)
+        assert repr(current) == repr(self.CURRENT)
+        assert primary == {"p": 1}
+
+    @pytest.mark.parametrize("kind", ["Array", "VArray"])
+    @pytest.mark.parametrize(
+        "attributes",
+        [
+            pytest.param({}, id="nothing"),
+            pytest.param({"zzz": 1}, id="extra"),
+            pytest.param({"p": 5}, id="primary_name"),
+            pytest.param({"note": 1}, id="custom_type"),
+            pytest.param({"start": None}, id="time_start_none"),
+            pytest.param({"note": ["x"]}, id="list"),
+            pytest.param({"tags": ([1],)}, id="list_in_tuple"),
+        ],
+    )
+    def test_a_refused_update_leaves_the_given_dictionaries_as_they_are(self, kind: str, attributes: dict):
+        """The refusal names the custom attributes; neither the given nor the current dictionary is changed."""
+        given = dict(attributes)  # the parameters are shared by the runs
+        current = dict(self.CURRENT)
+        with pytest.raises(DekerAttributesError) as error:
+            validate_custom_attributes_update(self.make_schema(kind), {"p": 1}, current, given)
+        assert error.value.dictionaries == ("custom_attributes",)
+        assert repr(given) == repr(attributes)
+        assert repr(current) == repr(self.CURRENT)
 
 
 class TestIsValidUuid:

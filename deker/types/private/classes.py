@@ -74,7 +74,8 @@ class Paths(NamedTuple):
         The directory of the collection itself is never created: a creation never brings back a deleted collection.
 
         :param collection_path: directory of the collection the directories are in
-        :raises DekerInstanceNotExistsError: if the directory of the collection, or a level above, is gone
+        :raises DekerCollectionNotExistsError: if the directory of the collection is gone
+        :raises DekerInstanceNotExistsError: if a level inside the collection is gone
         """
         collection = str(collection_path)
         for directory in self:

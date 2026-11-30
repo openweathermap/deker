@@ -12,10 +12,17 @@ from deker_local_adapters import LocalCollectionAdapter
 from tests.parameters.collection_params import CollectionParams
 
 from deker.collection import Collection
-from deker.errors import DekerCriticalError, DekerInstanceNotExistsError, DekerMemoryError, DekerValidationError
+from deker.errors import (
+    DekerCollectionNotExistsError,
+    DekerCriticalError,
+    DekerInstanceNotExistsError,
+    DekerMemoryError,
+    DekerValidationError,
+)
 from deker.tools import array as array_tools
 from deker.tools import check_memory, convert_human_memory_to_bytes, get_default_fill_value, get_paths
 from deker.tools.array import UNCHECKED_SHARE_OF_LIMIT
+from deker.tools.decorators import NOT_EXISTING_ERRORS, raise_not_existing
 from deker.tools.path import (
     check_storage_directory,
     get_main_of_temporary,
@@ -121,19 +128,66 @@ def test_deleted_varray_call(inserted_varray: "VArray"):
         subset.update(data=np.ones(shape=inserted_varray.shape))
 
 
-def test_deleted_collection_call(array_collection: "Collection"):
-    """Test if deleted collection raises error if called."""
-    array_collection.delete()
+# the operations of a collection that refuse a deleted one
+COLLECTION_OPERATIONS = {
+    "create": lambda collection: collection.create(),
+    "clear": lambda collection: collection.clear(),
+    "iterate": lambda collection: list(collection),
+}
 
-    with pytest.raises(DekerInstanceNotExistsError):
-        array_collection.create()
 
-    with pytest.raises(DekerInstanceNotExistsError):
-        array_collection.clear()
+@pytest.mark.parametrize("operation", list(COLLECTION_OPERATIONS))
+@pytest.mark.parametrize("collection_", ["array_collection", "varray_collection"])
+def test_deleted_collection_call(request: pytest.FixtureRequest, collection_: str, operation: str):
+    """A deleted collection is refused as a collection that does not exist; its deletion again is no error."""
+    collection: Collection = request.getfixturevalue(collection_)
+    collection.delete()
+    with pytest.raises(DekerCollectionNotExistsError) as error:
+        COLLECTION_OPERATIONS[operation](collection)
+    assert type(error.value) is DekerCollectionNotExistsError
+    assert str(error.value) == f"Collection {collection.name} does not exist at this storage"
+    assert error.value.__cause__ is None
+    assert collection.delete() is None
 
-    with pytest.raises(DekerInstanceNotExistsError):
-        for _ in array_collection:
-            pass
+
+@pytest.mark.parametrize("operation", list(COLLECTION_OPERATIONS))
+def test_living_collection_is_not_asked_again(array_collection: Collection, operation: str, mocker):
+    """A collection in place is asked once whether it is deleted: the operation goes on."""
+    is_deleted = mocker.spy(array_collection._Collection__adapter, "is_deleted")
+    COLLECTION_OPERATIONS[operation](array_collection)
+    assert is_deleted.call_count == 1
+
+
+class TestRaiseNotExisting:
+    """The one place that tells a deleted collection from a missing object of a collection in place."""
+
+    @pytest.mark.parametrize(
+        ("collection_deleted", "expected", "message"),
+        [
+            pytest.param(False, DekerInstanceNotExistsError, "Array(1) doesn't exist", id="collection in place"),
+            pytest.param(
+                True,
+                DekerCollectionNotExistsError,
+                "Collection c does not exist at this storage",
+                id="collection deleted",
+            ),
+        ],
+    )
+    def test_raises_the_error_of_the_collection_or_of_the_object(
+        self, collection_deleted: bool, expected: type[Exception], message: str
+    ):
+        try:
+            raise FileNotFoundError("caught")
+        except FileNotFoundError:
+            with pytest.raises(expected) as error:
+                raise_not_existing("Array(1) doesn't exist", "c", collection_deleted=collection_deleted)
+        assert type(error.value) is expected
+        assert str(error.value) == message
+        assert error.value.__cause__ is None
+        assert error.value.__suppress_context__
+
+    def test_both_errors_are_the_errors_of_what_does_not_exist(self):
+        assert NOT_EXISTING_ERRORS == (DekerInstanceNotExistsError, DekerCollectionNotExistsError)
 
 
 @pytest.mark.parametrize(
@@ -355,7 +409,8 @@ class TestCheckStorageDirectory:
 
 
 class TestRaiseNotFound:
-    """A file that is not found is critical when the collections directory is gone, a missing instance otherwise."""
+    """A file that is not found is critical when the collections directory is gone, a missing collection when the
+    directory of its collection is gone, a missing instance otherwise."""
 
     @pytest.mark.parametrize("storage_gone", [False, True], ids=["file gone", "storage gone"])
     def test_tells_a_missing_storage_from_a_missing_file(
@@ -363,7 +418,7 @@ class TestRaiseNotFound:
     ):
         collections = tmp_path / "collections"
         if not storage_gone:
-            collections.mkdir()
+            (collections / "c").mkdir(parents=True)
         file = collections / "c" / "a.hdf5"
         try:
             raise FileNotFoundError(file)
@@ -376,7 +431,34 @@ class TestRaiseNotFound:
                 return
             with pytest.raises(DekerInstanceNotExistsError) as error:
                 raise_not_found(file, collections)
+        assert type(error.value) is DekerInstanceNotExistsError
         assert str(error.value) == f"{file} doesn't exist"
+        assert error.value.__suppress_context__
+        assert deker_log.records == []
+
+    @pytest.mark.parametrize(
+        ("path", "dangling"),
+        [
+            pytest.param("c/data/a.hdf5", False, id="file of a deleted collection"),
+            pytest.param("c", False, id="directory of a deleted collection"),
+            pytest.param("c/data/a.hdf5", True, id="collection is a symlink to nothing"),
+        ],
+    )
+    def test_tells_a_deleted_collection(
+        self, tmp_path: Path, deker_log: pytest.LogCaptureFixture, path: str, dangling: bool
+    ):
+        """The collections directory is in place, the directory of the collection is not: the collection is deleted."""
+        collections = tmp_path / "collections"
+        collections.mkdir()
+        if dangling:
+            (collections / "c").symlink_to(tmp_path / "nowhere")
+        try:
+            raise FileNotFoundError(path)
+        except FileNotFoundError:
+            with pytest.raises(DekerCollectionNotExistsError) as error:
+                raise_not_found(collections / path, collections)
+        assert type(error.value) is DekerCollectionNotExistsError
+        assert str(error.value) == "Collection c does not exist at this storage"
         assert error.value.__suppress_context__
         assert deker_log.records == []
 

@@ -832,3 +832,125 @@ invalid_step_index_exps = [
 ]
 
 invalid_step_index_exp_params = as_params(invalid_step_index_exps)
+
+
+def deker_index_error_params(start: datetime) -> list:
+    """Every place of the index conversion that refuses an expression, with the text it refuses it with.
+
+    The array has the dimensions of the step tests: time ``t`` (24 x 1h from ``start``), scale ``y`` (10 from 90.0
+    by -0.5), scale ``x`` (10 from -180.0 by 0.5) and labels ``layers`` (``a`` to ``e``).
+
+    :param start: start of the time axis
+    :returns: pytest params ``(index_exp, message)``, the id names the place
+    """
+    every = slice(None)
+    return [
+        # the conversion of a time value
+        pytest.param(
+            np.index_exp[timedelta(hours=1) :],
+            "TimeDimension t wrong indexing: a timedelta is a step, not a position; got 1:00:00",
+            id="time-timedelta-position",
+        ),
+        pytest.param(np.index_exp[b"x":], "TimeDimension 24 wrong value: b'x' of type <class 'bytes'>", id="time-type"),
+        pytest.param(
+            np.index_exp[start + timedelta(minutes=30)],
+            "TimeDimension t wrong indexing: t has no index 0.1800",
+            id="time-not-on-the-step",
+        ),
+        pytest.param(np.index_exp[start + timedelta(hours=30)], "TimeDimension t out of range: 30", id="time-range"),
+        pytest.param(
+            np.index_exp["zz"],
+            "TimeDimension 24 wrong value: zz of type <class 'str'>; Invalid isoformat string: 'zz'",
+            id="time-not-a-date",
+        ),
+        # the conversion of a label or a scale value
+        pytest.param(np.index_exp[every, "a"], "Dimension y wrong indexing: y has no labels", id="no-labels"),
+        pytest.param(
+            np.index_exp[every, every, every, "z"],
+            "Dimension layers wrong indexing: layers has no label z",
+            id="no-such-label",
+        ),
+        pytest.param(
+            np.index_exp[every, every, every, 1.5],
+            "Dimension layers wrong indexing: layers has no scale",
+            id="no-scale",
+        ),
+        pytest.param(
+            np.index_exp[every, 89.75], "Dimension y wrong indexing: y has no index -0.25", id="not-on-the-scale"
+        ),
+        pytest.param(
+            np.index_exp[every, b"x":], "Dimension y wrong indexing: b'x' of <class 'bytes'>", id="scale-value-type"
+        ),
+        pytest.param(np.index_exp[every, 100.0], "Dimension y wrong indexing: 100.0 is out of range", id="scale-range"),
+        # the conversion of a step
+        pytest.param(
+            np.index_exp[start::0], "TimeDimension t wrong indexing: step shall not be zero", id="zero-step-fancy-slice"
+        ),
+        pytest.param(
+            np.index_exp[::1.0],
+            "TimeDimension t wrong indexing: step shall be an integer or a timedelta, got 1.0",
+            id="time-float-step",
+        ),
+        pytest.param(
+            np.index_exp[:: timedelta(0)],
+            "TimeDimension t wrong indexing: step shall not be zero",
+            id="time-zero-timedelta-step",
+        ),
+        pytest.param(
+            np.index_exp[:: timedelta(minutes=30)],
+            "TimeDimension t wrong indexing: step 0:30:00 is not a multiple of the axis step 1:00:00",
+            id="time-step-not-a-multiple",
+        ),
+        pytest.param(
+            np.index_exp[every, every, every, ::1.0],
+            "Dimension layers wrong indexing: layers has no scale for a float step",
+            id="labels-float-step",
+        ),
+        pytest.param(
+            np.index_exp[every, ::0.0], "Dimension y wrong indexing: step shall not be zero", id="scale-zero-step"
+        ),
+        pytest.param(
+            np.index_exp[every, ::0.3],
+            "Dimension y wrong indexing: step 0.3 is not a multiple of the scale step -0.5",
+            id="scale-step-not-a-multiple",
+        ),
+        pytest.param(
+            np.index_exp[every, ::"a"],
+            "Dimension y wrong indexing: step shall be an integer or a float, got 'a'",
+            id="scale-string-step",
+        ),
+        # the conversion of a slice and of one index
+        pytest.param(
+            np.index_exp[True:],
+            "TimeDimension t wrong indexing: booleans are not valid in a slice",
+            id="boolean-in-a-slice",
+        ),
+        pytest.param(
+            np.index_exp[start:"x"],
+            "'start' and 'stop' of TimeDimension t slice shall be of the same type",
+            id="start-and-stop-of-two-types",
+        ),
+        pytest.param(
+            np.index_exp[every, start],
+            "Dimension y wrong indexing: 2024-01-01 00:00:00+00:00",
+            id="datetime-on-a-scale",
+        ),
+        pytest.param(np.index_exp[100], "TimeDimension t wrong indexing: 100 is out of range", id="position-range"),
+        # the expression as a whole
+        pytest.param(
+            None,
+            "Only integers, floats, strings, datetime, tuples, slices (`:`) and ellipsis (`...`) are valid indices",
+            id="invalid-type",
+        ),
+        pytest.param((..., ...), "An index can only have a single ellipsis (`...`)", id="two-ellipses"),
+        pytest.param(
+            np.index_exp[5:2],
+            "Invalid indexing: some of the axes result in zero length: subset shape (0, 10, 10, 5), "
+            "item (slice(5, 2, None),)",
+            id="zero-length",
+        ),
+        # the errors of the built-in kind the conversion meets: the texts are theirs
+        pytest.param((0, 0, 0, 0, 0), "tuple index out of range", id="too-many-indices"),
+        pytest.param((..., 0, 0, 0, 0, 0), "tuple index out of range", id="too-many-indices-after-an-ellipsis"),
+        pytest.param(np.index_exp[0:5:0], "slice step cannot be zero", id="zero-step-of-a-plain-slice"),
+    ]

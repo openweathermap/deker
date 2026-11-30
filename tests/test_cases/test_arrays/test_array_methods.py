@@ -26,6 +26,7 @@ from pytest_mock import MockerFixture
 
 from tests.parameters.array_params import attributes_validation_params
 from tests.parameters.index_exp_params import (
+    deker_index_error_params,
     invalid_index_params,
     invalid_step_index_exp_params,
     valid_index_exp_params,
@@ -39,7 +40,9 @@ from deker.dimensions import TimeDimension
 from deker.errors import (
     DekerCancelledError,
     DekerCollectionAlreadyExistsError,
+    DekerCollectionNotExistsError,
     DekerCriticalError,
+    DekerIndexError,
     DekerInstanceNotExistsError,
     DekerMemoryError,
     DekerTrashError,
@@ -454,6 +457,73 @@ class TestArrayMethods:
         assert stored is not None
         assert stored.custom_attributes == expected
 
+    @pytest.mark.parametrize(
+        "attributes",
+        [
+            pytest.param({"custom_attribute": 0.7}, id="number"),
+            pytest.param({"custom_attribute": None}, id="none"),
+            pytest.param({"time_attr_name": datetime(2030, 1, 1, tzinfo=timezone.utc)}, id="time_start"),
+            pytest.param(
+                {"time_attr_name": datetime(2030, 1, 1, 3, tzinfo=timezone(timedelta(hours=3)))},
+                id="time_start_out_of_utc",
+            ),
+        ],
+    )
+    def test_update_custom_attributes_leaves_the_given_dictionary_as_it_is(
+        self, array_collection_with_attributes: Collection, attributes: dict
+    ):
+        """One dictionary updates two Arrays in turn: it stays as given, the second keeps its other attributes.
+
+        Each Array keeps a dictionary of its own: a change of the given one afterwards changes neither of them.
+        """
+        first = array_collection_with_attributes.create(
+            {"primary_attribute": 1},
+            {"custom_attribute": 0.1, "time_attr_name": datetime(2020, 1, 1, tzinfo=timezone.utc)},
+        )
+        second = array_collection_with_attributes.create(
+            {"primary_attribute": 2},
+            {"custom_attribute": 0.2, "time_attr_name": datetime(2021, 1, 1, tzinfo=timezone.utc)},
+        )
+        given = dict(attributes)  # the parameters are shared by the runs
+        expected = {1: {**first.custom_attributes, **attributes}, 2: {**second.custom_attributes, **attributes}}
+        for primary, array in ((1, first), (2, second)):
+            array.update_custom_attributes(given)
+            assert repr(given) == repr(attributes)
+            assert array.custom_attributes is not given
+            assert array.custom_attributes == expected[primary]
+        given["custom_attribute"] = 9.9
+        for primary, array in ((1, first), (2, second)):
+            assert array.custom_attributes == expected[primary]
+            # read again from the storage
+            stored = array_collection_with_attributes.filter({"primary_attribute": primary}).last()
+            assert stored is not None
+            assert stored.custom_attributes == expected[primary]
+
+    @pytest.mark.parametrize(
+        "attributes",
+        [
+            pytest.param({"zzz": 1, "custom_attribute": 0.7}, id="unknown"),
+            pytest.param({"primary_attribute": 5}, id="primary"),
+            pytest.param({"custom_attribute": "abc"}, id="wrong_type"),
+            pytest.param({"custom_attribute": [0.7]}, id="list"),
+            pytest.param({"time_attr_name": None}, id="time_start_none"),
+        ],
+    )
+    def test_refused_update_of_custom_attributes_leaves_the_given_dictionary_as_it_is(
+        self, array_collection_with_attributes: Collection, inserted_array_with_attributes: Array, attributes: dict
+    ):
+        """A refused update changes neither the given dictionary nor the Array, in the object and in the storage."""
+        given = dict(attributes)  # the parameters are shared by the runs
+        before = dict(inserted_array_with_attributes.custom_attributes)
+        with pytest.raises(DekerValidationError):
+            inserted_array_with_attributes.update_custom_attributes(given)
+        assert repr(given) == repr(attributes)
+        assert inserted_array_with_attributes.custom_attributes == before
+        # read again from the storage
+        stored = array_collection_with_attributes.filter({"primary_attribute": 3}).last()
+        assert stored is not None
+        assert stored.custom_attributes == before
+
     @pytest.mark.parametrize("index_exp", invalid_index_params)
     def test_array_getitem_raises(self, inserted_array: Array, index_exp: Slice):
         """Test array raise IndexError on invalid slice expression (None, True, False, too many indexes).
@@ -461,7 +531,7 @@ class TestArrayMethods:
         :param inserted_array: Pre created array
         :param index_exp: slicing params list
         """
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             assert inserted_array[index_exp]
 
     @pytest.mark.parametrize(
@@ -474,7 +544,7 @@ class TestArrayMethods:
         :param inserted_array: Pre created array of shape (10, 10, 10)
         :param index_exp: index expression with a position out of range
         """
-        with pytest.raises(IndexError, match="out of range"):
+        with pytest.raises(DekerIndexError, match="out of range"):
             inserted_array[index_exp]
 
     @pytest.mark.parametrize(
@@ -630,7 +700,7 @@ class TestArrayMethods:
         :param scaled_array: Pre created array
         :param scale_index_exp: slicing params list
         """
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             scaled_array[scale_index_exp]
 
     @pytest.mark.parametrize(
@@ -813,7 +883,7 @@ class TestArrayMethods:
         :param timed_array: Pre created array
         :param scale_index_exp: slicing params list
         """
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             timed_array[scale_index_exp]
 
     def test_array_as_dict(self, array: Array):
@@ -926,7 +996,7 @@ class TestArrayMethods:
     @pytest.mark.parametrize("index_exp", invalid_step_index_exp_params)
     def test_step_validator(self, array: Array, index_exp):
         """Tests if a zero or a boolean step is rejected."""
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             array[index_exp]
 
     def test_create_from_meta_ordered(
@@ -1143,13 +1213,13 @@ class TestArrayStepIndexing:
     @pytest.mark.parametrize("index_exp", invalid_fancy_step_params)
     def test_steps_of_a_wrong_kind_raise(self, described_array: Array, index_exp: FancySlice):
         """Tests if a step that does not fit the axis, or walks away from its stop, is rejected."""
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             described_array[index_exp]
 
     @pytest.mark.parametrize("index_exp", invalid_step_index_exp_params)
     def test_zero_and_boolean_steps_raise(self, described_array: Array, index_exp: Slice):
         """Tests if a zero or a boolean step is rejected on a described array too."""
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             described_array[index_exp]
 
     @pytest.mark.parametrize(
@@ -1162,8 +1232,18 @@ class TestArrayStepIndexing:
     )
     def test_convert_step_rejects_booleans_and_zero_itself(self, described_array: Array, step, message: str):
         """Tests the step converter refuses a boolean or a zero step on its own, before any slice check."""
-        with pytest.raises(IndexError, match=message):
+        with pytest.raises(DekerIndexError, match=message) as error:
             described_array._convert_step(step, described_array.dimensions[0])
+        assert type(error.value) is DekerIndexError
+
+    @pytest.mark.parametrize(("index_exp", "message"), deker_index_error_params(STEP_START))
+    def test_index_errors_are_deker_index_errors(self, described_array: Array, index_exp: FancySlice, message: str):
+        """Every refused expression raises ``DekerIndexError``, an ``IndexError`` too, with its text as before."""
+        with pytest.raises(IndexError) as error:
+            described_array[index_exp]
+        assert type(error.value) is DekerIndexError
+        assert str(error.value) == message
+        assert error.value.__cause__ is None
 
     @pytest.mark.parametrize("step", [None, 1, -3])
     def test_convert_step_keeps_integers(self, described_array: Array, step):
@@ -1256,6 +1336,18 @@ class TestArrayWhoseFileIsGone:
         with pytest.raises(DekerInstanceNotExistsError) as error:
             getattr(array, operation)(*args)
         assert str(error.value) == f"{file} doesn't exist"
+        assert array.custom_attributes == attributes
+
+    @pytest.mark.parametrize("operation", ["update_custom_attributes", "read_meta"])
+    def test_collection_deleted_before_the_call(self, inserted_array_with_attributes: Array, operation: str):
+        """The collection of the Array is deleted: the Array tells that its collection does not exist."""
+        array = inserted_array_with_attributes
+        attributes = dict(array.custom_attributes)
+        array._collection.delete()
+        args = ({"custom_attribute": 0.9},) if operation == "update_custom_attributes" else ()
+        with pytest.raises(DekerCollectionNotExistsError) as error:
+            getattr(array, operation)(*args)
+        assert str(error.value) == f"Collection {array.collection} does not exist at this storage"
         assert array.custom_attributes == attributes
 
 

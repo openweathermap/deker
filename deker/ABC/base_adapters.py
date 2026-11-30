@@ -37,6 +37,7 @@ from deker.ctx import CTX
 from deker.errors import (
     DekerArrayTypeError,
     DekerFilterError,
+    DekerIndexError,
     DekerMetaDataError,
     DekerValidationError,
 )
@@ -447,7 +448,7 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         :param bounds: array bounds
         :returns: data of the array dtype: an ndarray of the shape of the bounds, or a scalar
         :raises DekerArrayTypeError: if the data is not numeric, does not fit the dtype or has another dtype
-        :raises IndexError: if the data shape does not match the bounds
+        :raises DekerIndexError: if the data shape does not match the bounds
         """
         if isinstance(data, (bool, np.bool_)) or not isinstance(data, (list, tuple, np.ndarray, get_args(Numeric))):
             raise DekerArrayTypeError(f"Invalid data type: {type(data)}; {array_dtype} expected")
@@ -466,7 +467,7 @@ class IArrayAdapter(ABC, Generic[PathT, ArrayT]):
         elif data.dtype != array_dtype:
             raise DekerArrayTypeError(f"Invalid data dtype: {data.dtype}; {array_dtype} expected")
         if shape != data.shape:
-            raise IndexError(f"Invalid data shape: {data.shape}; {shape} expected")
+            raise DekerIndexError(f"Invalid data shape: {data.shape}; {shape} expected")
         return data
 
     @abstractmethod

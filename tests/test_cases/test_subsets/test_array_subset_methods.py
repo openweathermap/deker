@@ -33,7 +33,9 @@ from deker.collection import Collection
 from deker.errors import (
     DekerArrayError,
     DekerCancelledError,
+    DekerCollectionNotExistsError,
     DekerCriticalError,
+    DekerIndexError,
     DekerInstanceNotExistsError,
     DekerLockError,
     DekerSubsetError,
@@ -782,7 +784,7 @@ class TestSubsetForXArray:
     )
     def test_described_subset_raises(self, full_described_array, index_exp):
         """Test if described array raises on incorrect index expression."""
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             assert full_described_array[index_exp]
 
     @pytest.mark.parametrize(
@@ -799,7 +801,7 @@ class TestSubsetForXArray:
         ],
     )
     def test_not_described_subset_raises(self, not_described_array, index_exp):
-        with pytest.raises(IndexError):
+        with pytest.raises(DekerIndexError):
             assert not_described_array[index_exp]
 
     @pytest.mark.parametrize(("index_exp", "expected"), stepped_description_params + fancy_stepped_description_params)
@@ -928,11 +930,17 @@ class TestSubsetSteps:
     @pytest.mark.parametrize(
         ("stepped_array_collection", "index_exp"), array_step_cases(), indirect=["stepped_array_collection"]
     )
-    def test_wrong_shape_raises(self, stepped_array: Array, index_exp: Slice):
+    @pytest.mark.parametrize("as_list", [False, True], ids=["numpy", "list"])
+    def test_wrong_shape_raises(self, stepped_array: Array, index_exp: Slice, as_list: bool):
+        """Data that does not fit the subset raises ``DekerIndexError``, an ``IndexError`` too; nothing is written."""
         subset = stepped_array[index_exp]
-        wrong = np.zeros(tuple(n + 1 for n in subset.shape))
-        with pytest.raises(IndexError):
-            subset.update(wrong)
+        wrong_shape = tuple(n + 1 for n in subset.shape)
+        before = stepped_array[:].read()
+        with pytest.raises(IndexError) as error:
+            subset.update(np.zeros(wrong_shape).tolist() if as_list else np.zeros(wrong_shape))
+        assert type(error.value) is DekerIndexError
+        assert str(error.value) == f"Invalid data shape: {wrong_shape}; {subset.shape} expected"
+        assert np.array_equal(stepped_array[:].read(), before, equal_nan=True)
 
 
 if __name__ == "__main__":
@@ -1103,6 +1111,35 @@ class TestSubsetOfAnArrayWhoseFileIsGone:
             f"{subset} doesn't exist, create new or get an instance again to be able to call Subset.{operation}"
         )
         assert file.parent.is_dir()
+
+    @pytest.mark.parametrize("operation", ["read", "update", "clear"])
+    def test_collection_deleted_before_the_call(self, inserted_array: Array, operation: str):
+        """The collection of the Array is deleted: the subset tells that the collection does not exist."""
+        subset = inserted_array[:]
+        inserted_array._collection.delete()
+        args = (1.0,) if operation == "update" else ()
+        with pytest.raises(DekerCollectionNotExistsError) as error:
+            getattr(subset, operation)(*args)
+        assert type(error.value) is DekerCollectionNotExistsError
+        assert str(error.value) == f"Collection {inserted_array.collection} does not exist at this storage"
+
+    @pytest.mark.parametrize("operation", ["read", "update", "clear"])
+    @pytest.mark.parametrize("gone", [False, True], ids=["array in place", "array gone"])
+    def test_collection_is_asked_only_on_the_way_of_the_error(
+        self, inserted_array: Array, tmp_path: Path, mocker, operation: str, gone: bool
+    ):
+        """The subset asks whether its collection exists only after it found its Array deleted."""
+        file = main_file_of(inserted_array)
+        asked = mocker.spy(Collection, "_is_deleted")
+        args = (1.0,) if operation == "update" else ()
+        if not gone:
+            getattr(inserted_array[:], operation)(*args)
+            assert asked.call_count == 0
+            return
+        file.rename(tmp_path / file.name)
+        with pytest.raises(DekerInstanceNotExistsError):
+            getattr(inserted_array[:], operation)(*args)
+        assert asked.call_count == 1
 
     @pytest.mark.parametrize("operation", ["read", "update", "clear"])
     def test_file_gone_between_the_check_and_the_lock(
