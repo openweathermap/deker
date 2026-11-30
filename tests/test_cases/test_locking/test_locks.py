@@ -793,6 +793,30 @@ class RemadeBeforeTheOpen:
         self.real(flock)
 
 
+class TakenAwayAfterTheLook:
+    """Stand for a look of the creator at the directory of the collection (``os.path.lexists`` or ``os.path.islink``):
+    gives the real answer, then takes the directory away once, as a deletion of the collection does right after the
+    look. It acts only after the directory was made again by another creator (``remade``).
+
+    :param real: the real function
+    :param remade: the stand for ``Flock.acquire`` that takes the directory away and makes it again
+    :param directory: the directory of the collection
+    :param target: where it goes
+    """
+
+    def __init__(self, real, remade: RemadeBeforeTheOpen, directory: Path, target: Path) -> None:
+        self.real = real
+        self.remade = remade
+        self.directory = directory
+        self.target = target
+
+    def __call__(self, path) -> bool:
+        answer = self.real(path)
+        if Path(path) == self.directory and self.remade.calls == 1 and not self.target.exists():
+            self.directory.rename(self.target)
+        return answer
+
+
 class TestCollectionLock:
     """The lock of a collection is an exclusive flock on its json file, created empty with the directory of the
     collection; it is taken by the creation of the collection only. Under it, an empty file is written, a written one
@@ -1091,6 +1115,27 @@ class TestCollectionLock:
             mocker.patch.object(Flock, "acquire", autospec=True, side_effect=remade)
             collection = own.create_collection("own", self.SCHEMA)
             assert remade.calls == 2
+            assert json.loads((directory / "own.json").read_text()) == json.loads(json.dumps(collection.as_dict))
+
+    @pytest.mark.timeout(10)
+    def test_directory_taken_away_again_between_the_looks_is_not_a_symlink_to_nothing(
+        self, tmp_path: Path, mocker: MockerFixture
+    ):
+        """The json file is not found because a deletion took the directory away; another creator makes the directory
+        again, and a deletion takes it away once more right after the creator looked at it. A plain directory that
+        comes and goes is never taken for a symlink to nothing: the creator makes it again and creates the collection.
+        """
+        with Client(embedded_uri(tmp_path / "storage"), loglevel="ERROR") as own:
+            directory = own._adapter.collections_resource / "own"
+            remade = RemadeBeforeTheOpen(Flock.acquire, directory, tmp_path / "away")
+            mocker.patch.object(Flock, "acquire", autospec=True, side_effect=remade)
+            target = tmp_path / "away_again"
+            for look in ("lexists", "islink"):
+                taken = TakenAwayAfterTheLook(getattr(os.path, look), remade, directory, target)
+                mocker.patch.object(os.path, look, side_effect=taken)
+            collection = own.create_collection("own", self.SCHEMA)
+            assert remade.calls == 2
+            assert target.is_dir()  # the directory was taken away after the look
             assert json.loads((directory / "own.json").read_text()) == json.loads(json.dumps(collection.as_dict))
 
     def test_collection_being_created_is_not_found(self, client: Client, name: str):
