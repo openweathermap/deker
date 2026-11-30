@@ -4,7 +4,7 @@ Timeouts and Cancellation
 
 DEKER™ limits how long an operation may take, and an application may stop the operations it has
 started. A read and a write are limited differently: a read is stopped as a whole, a write is never
-interrupted once it has started changing files.
+interrupted once it has started changing files. A deletion waits for nobody, so it has no timeout.
 
 
 Reading
@@ -46,8 +46,30 @@ When the lock is not released in time, the write raises ``DekerLockError`` and c
 that file. A ``VArray`` is written ``Array`` by ``Array``, each under its own lock: the ``Arrays``
 that got their locks are written, and the error tells how many were not.
 
-Creating and clearing a collection wait for the lock of the collection the same way, instead of
-failing at once when another process holds it.
+Creating a collection waits for the lock of the collection the same way, instead of failing at
+once when another process creates a collection of the same name.
+
+A clearing of a part of an ``Array`` waits for its readers and its writer, like a write. A clearing
+of every cell of an ``Array`` (counted by the cells, whatever the shape of the subset) puts an
+empty file in place of the file of the ``Array`` and never waits for the readers, which read the
+old file to its end. It takes two locks one after the other: the lock of the directory of the
+``Array``, held only by another such clearing, and a shared lock of its file, which waits for the
+writer. The ``timeout`` applies to each of the two locks, so such a clearing may wait up to twice
+the timeout.
+
+
+Deleting
+========
+
+The deletions take no lock and wait for nobody, so they take no ``timeout``: ``Array.delete``,
+``VArray.delete``, ``Collection.delete`` and ``Collection.clear`` move the files to the trash of
+the storage at once, and the readers and the writers that hold the files go on with them (see
+:ref:`deletion`). The emptying of the trash that follows does not wait for anybody either.
+The search of an ``Array`` for its deletion (``for_deletion=True``) has no ``timeout`` of its own:
+while a writer changes the file, it reads the metadata again for ``write_lock_timeout`` of the
+client at most.
+``VSubset.clear`` deletes the ``Arrays`` it covers entirely the same way; its ``timeout`` limits
+only the wait for the locks of the ``Arrays`` it covers partly.
 
 
 Methods
@@ -60,10 +82,12 @@ The ``timeout`` argument is keyword-only. Reads:
 Writes, where ``timeout`` limits the wait for each lock:
 
 * ``Subset.update``, ``Subset.clear``, ``VSubset.update`` and ``VSubset.clear``
-* ``Array.delete``, ``VArray.delete``, ``Array.update_custom_attributes`` and
-  ``VArray.update_custom_attributes``
-* ``Collection.create``, ``Collection.clear`` and ``Collection.delete``
+* ``Array.update_custom_attributes`` and ``VArray.update_custom_attributes``
+* ``Collection.create`` (the creation of an ``Array`` or a ``VArray``)
 * ``Client.create_collection`` and ``Client.collection_from_dict``
+
+No ``timeout``, as they wait for nobody: ``Array.delete``, ``VArray.delete``,
+``Collection.delete``, ``Collection.clear`` and ``Client.empty_trash``.
 
 A timeout is a positive integer number of seconds; anything else, ``bool`` and ``None`` included,
 raises ``DekerValidationError`` before the operation starts. The same holds for ``read_timeout``
@@ -93,7 +117,8 @@ A cancelled read raises ``DekerCancelledError``; ``DekerTimeoutError`` is its su
 ``except DekerCancelledError`` catches both. A cancelled write stops only if none of its files has
 been started yet, and raises ``DekerCancelledError`` then; once a file has been started, the write
 goes to its end whatever happens to the token, so a cancellation never leaves a half-written file
-or a ``VArray`` written partly.
+or a ``VArray`` written partly. A deletion is cancelled only before its first file is moved to the
+trash; the emptying of the trash is never cancelled.
 
 The scope is read when an operation starts, in the thread that starts it; the threads of the
 operation get its token from it, not from the scope. Outside any scope a write cannot be cancelled,

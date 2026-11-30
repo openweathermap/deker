@@ -55,10 +55,33 @@ updated at once, and the satellite packages are released together with it: `deke
   is taken from the current custom attributes, which hold it anyway.
 - The dependencies are pinned to the new majors: `deker-tools>=2,<3`, `deker-local-adapters>=2,<3`
   and, in the extras, `deker-server-adapters>=2,<3` and `deker-shell>=2,<3`.
-- The adapter interfaces take keyword-only `timeout` and `token` in every operation that reads or
-  changes data: `create`, `read_data`, `update`, `clear`, `delete` and `update_meta_custom_attributes`
-  of the array adapters, `delete_all_by_vid` of the VArray adapter, `create`, `clear` and `delete` of
-  the collection adapter. Code implementing the adapter interfaces must follow.
+- The adapter interfaces take keyword-only `timeout` and `token` in every operation that waits for a
+  lock: `create`, `read_data`, `update`, `clear` and `update_meta_custom_attributes` of the array
+  adapters and `create` of the collection adapter. The deletions take keyword-only `background`,
+  `_empty_trash` and `token` and no `timeout`: `delete` of the array adapters, `delete` and `clear` of
+  the collection adapter; `clear` of the array adapters takes `background` and `_empty_trash` besides
+  its `timeout`, `delete_all_by_vid` of the Array adapter takes `token`. New methods: `empty_trash`
+  of the collection and the array adapters, `delete_main_file` of the VArray adapter (the json file
+  of a VArray, moved after its Arrays). `filter`, `get_by_id` and `get_by_primary_attributes` of the
+  array adapters take keyword-only `for_deletion`. The abstract `BaseSubset.update` and
+  `BaseSubset.clear` take the keyword-only arguments of `Subset` and `VSubset`. Code implementing the
+  adapter interfaces must follow.
+- A deletion takes no lock and waits for nobody. `Array.delete`, `VArray.delete`,
+  `Collection.delete` and `Collection.clear` move the files to the trash of the storage,
+  `<storage>/trash`, at once; the readers and the writers holding the files go on with them, and an
+  operation that starts afterwards finds nothing. Then the trash is emptied, which frees the disk
+  space. They take `background`: `True` returns right after the moves and empties the trash in a
+  daemon thread, whose error goes to the log. A trash not emptied raises `DekerTrashError`: the data
+  is no longer available, but its disk space is not freed; the next emptying removes the rest. An
+  `Array` is moved in the order: its symlink, its file; a `VArray`: its symlink, its `Arrays` (found
+  by their symlinks, without reading their metadata), its json file; a collection in one rename; a
+  clearing of a collection moves the directories inside it one by one and removes the symlinks left
+  without their files. These rules hold only when every process working with the storage runs 2.0.0.
+- The client creates `<storage>/collections` and `<storage>/trash` when it opens, and nothing else
+  creates them again. Every operation checks them at its start (the deletions and the clearings
+  check the trash too): a missing one raises `DekerCriticalError`, which is not a
+  `DekerBaseApplicationError`, with a critical record in the log. The service is meant to stop on it,
+  and the client creates the directories again when it opens next time.
 - `None` no longer means an argument that is not given: leave the argument out instead. This concerns
   `executor` and `workers` of `Client`, `storage_adapter_type` of `Client.create_collection`,
   `primary_attributes`, `custom_attributes` and `id_` of `Collection.create`, `collection_name` of
@@ -66,6 +89,11 @@ updated at once, and the satellite packages are released together with it: `deke
   missing labels, fill values or storage options, `null` attributes, and the answers "not found".
 - `read_timeout` and `write_lock_timeout` of `Client` accept a positive `int` only; a `bool`, a
   `float`, zero or a negative number raises `DekerValidationError`.
+- A deleted collection raises `DekerCollectionNotExistsError` instead of `DekerInstanceNotExistsError`:
+  from `create`, `clear` and the iteration of the `Collection`, and from the operations of its arrays
+  and of their subsets. `DekerInstanceNotExistsError` stays for an `Array` or a `VArray` that is gone
+  from a collection that exists. Code that catches `DekerInstanceNotExistsError` for a deleted
+  collection must catch `DekerCollectionNotExistsError` too.
 
 ### Added
 
@@ -73,9 +101,38 @@ updated at once, and the satellite packages are released together with it: `deke
   default) and raises `DekerTimeoutError` when the time is over. A write is never interrupted once it
   has started changing files: its limit is the wait for the lock of each file, `write_lock_timeout`
   of the client, as before. Every read and write takes a keyword-only `timeout` that overrides the
-  setting of the client for one call: `read`, `update` and `clear` of subsets, `delete` and
-  `update_custom_attributes` of arrays, `create`, `clear` and `delete` of collections,
-  `Client.create_collection` and `Client.collection_from_dict`.
+  setting of the client for one call: `read`, `update` and `clear` of subsets,
+  `update_custom_attributes` of arrays, `Collection.create`, `Client.create_collection` and
+  `Client.collection_from_dict`. The deletions wait for nobody and take none.
+- `Client.empty_trash(background=False)` removes everything from the trash of the storage; with
+  `background=True` it returns at once and removes in a daemon thread. `DekerTrashError` and
+  `DekerCriticalError`.
+- `background` and `_empty_trash` of `Subset.clear` and `VSubset.clear`, as the deletions have them;
+  their `timeout` stays. `_empty_trash=False` of every deletion and clearing only moves the files, for
+  a server that empties the trash itself.
+- `filter` of the managers takes keyword-only `for_deletion`: `collection.arrays.filter(query,
+  for_deletion=True).first()` looks an array up to delete it, and the adapter may read its metadata
+  its own way for that (the local storage reads them without the lock of the file, so a writer does
+  not refuse the deletion). Every other lookup reads as before.
+- `Client.validate_collection(collection_data)` checks a collection dictionary and builds the
+  `Collection` from it without storing it.
+- `DekerAttributesError`, a `DekerValidationError`: the attributes of an `Array` or a `VArray` do not
+  fit the schema; its `dictionaries` names the dictionaries of the arguments the error is in
+  (`primary_attributes`, then `custom_attributes`). A schema attribute passed in the wrong dictionary
+  is rejected, and the filter error names the extra arguments.
+- `DekerArrayAlreadyExistsError`, a `DekerValidationError` and a `DekerArrayError`: an `Array` or a
+  `VArray` with the same primary attributes or the same id already exists (a creation with the id of
+  an existing array raised a plain `DekerArrayError`). Its text names the primary attributes or the
+  id and the collection, never a path of the storage: `Array with primary attributes {'run': 3}
+  already exists in collection forecasts`, `VArray with id <id> already exists in collection
+  forecasts`.
+- `DekerIndexError`, a `DekerBaseApplicationError` and an `IndexError`: an index expression does not
+  fit an `Array` or a `VArray`, or the data of an `update()` do not fit the subset. It replaces the
+  built-in `IndexError` of these places, the texts are kept, and the code that catches `IndexError`
+  goes on catching it.
+- `WaitingReadArrayLock`, a shared lock of an `Array` that waits for the writer up to the timeout of the
+  call, and `ClearingArrayLock`, the lock of the directory of an `Array` that a clearing of all its cells
+  takes.
 - Cancellation. The operations started inside `deker_tools.cancel.cancellation_scope(token)` are
   cancelled with the token: a read stops and raises `DekerCancelledError`, a write stops only if none
   of its files has been started yet. `DekerTimeoutError` is a subclass of `DekerCancelledError`.
@@ -88,17 +145,37 @@ updated at once, and the satellite packages are released together with it: `deke
 - The integrity check is rewritten: six named checks (`collections`, `markers`, `arrays`, `links`,
   `data`, `counters`; the first four run by default and do not read the data), a report with a
   finding per problem (check, message, collection, array, path, whether it is repairable),
-  `repair=True` to fix what can be fixed (symlinks, lock files, stale markers, the start time of
-  Arrays, the empty-cell counters) and `workers` for parallel collections. An outdated collection
-  metadata file is reported with the diff of the fields and is not rewritten.
+  `repair=True` to fix what can be fixed (collection directories without their metadata file,
+  symlinks, temporary files left by an interrupted operation, stale markers, the start time of Arrays,
+  the empty-cell counters) and `workers` for parallel collections. An outdated collection metadata file
+  is reported with the diff of the fields and is not rewritten. A collection directory without its
+  json file, or with an empty one, is a `collection_unreadable` finding that the repair moves to the
+  trash; a temporary file left in a data directory by an interrupted clearing of every cell of an
+  `Array` or update of the custom attributes of a `VArray` is a `stray_file` finding that the repair
+  removes, unless a live operation holds its main file. A storage moved to another directory breaks
+  every symlink, which points at its file by the absolute path: the repair creates them again.
 - `py.typed` in the package: the types are checked by the users of DEKER™ too.
 - Documentation: the Locks and Step sections rewritten, the Integrity check section added, a
   Changelog page, and the documentation site keeps every released version with a version switcher.
 
 ### Changed
 
-- Creating and clearing a collection wait for the lock of the collection, up to `write_lock_timeout`
-  or the `timeout` of the call, instead of failing at once when another process holds it.
+- Creating a collection waits for the lock of the collection, up to `write_lock_timeout` or the
+  `timeout` of the call, instead of failing at once when another process holds it. The lock is an
+  exclusive lock on the json file of the collection, created empty with its directory;
+  `<collection>.lock` is not made any more, and the ones of the older versions are left as they are.
+  An empty json file is a collection not created yet: it is neither listed nor found.
+- A collection named `.` or `..` or with `/` in its name is refused with `DekerValidationError`: the
+  name of a collection is one directory under the collections directory. Before, `.` and `..`
+  answered that the collection exists, and a name with `/` failed with `FileNotFoundError` or made a
+  directory inside another collection.
+- `Subset.clear` of every cell of an `Array` (counted by the cells, whatever the shape of the subset)
+  puts an empty file in place of the file of the `Array`: it waits for the writer of the `Array` and
+  for another such clearing, never for its readers, which read the old file to its end; the old file
+  goes to the trash and its space is freed when the trash is emptied. Its `timeout` applies to each of
+  the two locks it takes. A clearing of a part waits for the readers and the writer as before.
+  `VSubset.clear` deletes the `Arrays` it covers entirely the same way as `Array.delete` and empties
+  the trash once at the end.
 - `Client` that cannot be opened raises `DekerClientError` with the message of the cause and the
   cause itself chained to it; a `DekerClientError` raised by the adapters is passed through as it
   is instead of being wrapped into another one.
@@ -115,7 +192,7 @@ updated at once, and the satellite packages are released together with it: `deke
   file of the VArray, between threads by a thread lock; the loser writes into the Array the winner
   created. Creating an Array or a VArray with primary attributes holds a lock on the directory of
   its symlink, and the files are created in the create-only mode: a second creation of the same
-  array raises `DekerValidationError` instead of leaving two files for one position.
+  array raises `DekerArrayAlreadyExistsError` instead of leaving two files for one position.
 - The start time of a new Array inside a VArray with a time dimension is computed correctly:
   start + step × Array length × position. The Arrays written by 1.x with the wrong value are found
   and fixed by `client.check_integrity(checks=[IntegrityCheck.arrays], repair=True)`.
@@ -127,9 +204,10 @@ updated at once, and the satellite packages are released together with it: `deke
 - Creating a client sets the format of the DEKER™ loggers only; the handlers of the other loggers of the
   application and the root logger keep their formats (before, every handler of the process was
   reformatted and the root logger configured).
-- An update of the custom attributes of a `VArray` and the creation of its `Arrays` lock the directory of
-  the `VArray` file, not the file itself, which is replaced by the update; the update waits for the
-  previous one like a write does.
+- An update of the custom attributes of a `VArray` locks its json file and waits for the previous update
+  like a write does; once the lock is taken, the update makes sure it holds the file at the path, which
+  the previous update replaced. The creation of the `Arrays` of a `VArray` locks the directory of the json
+  file, and the update does not wait for it.
 - The errors of the adapters go to the DEKER™ logger, not to the root logger.
 - `DekerVSubsetError` says how many Arrays failed and that the others are written, instead of warning
   about corrupted data.
@@ -153,16 +231,31 @@ updated at once, and the satellite packages are released together with it: `deke
   expanded to one dimension instead of all the missing ones.
 - `check_integrity(to_file=True)` wrote the report and then crashed.
 - An integer index beyond the axis (`array[10]` on an axis of 10, `array[-11]`) was accepted and read as
-  fill values; it raises `IndexError`, as in NumPy.
+  fill values; it raises `DekerIndexError` (an `IndexError`), as NumPy raises `IndexError`.
+- A read, a write, a clearing or an update of the attributes of an `Array` or a `VArray` whose file is
+  gone raises `DekerInstanceNotExistsError` instead of a raw `FileNotFoundError`; a search by id returns
+  `None`, and the iteration over the arrays, the collections and the client skips what disappears
+  meanwhile and any collection directory without its metadata file.
+- A lock of an `Array` or a `VArray` file taken on a file that another process replaced at the same
+  moment is taken again on the file at the path; a file gone at that moment raises
+  `DekerInstanceNotExistsError`.
+- `Paths.create` makes the directories of an array inside its collection level by level and never makes
+  the directory of the collection again: a creation that meets the deletion of its collection raises
+  `DekerCollectionNotExistsError`, one that meets its clearing `DekerInstanceNotExistsError`, instead of
+  bringing the collection back without its metadata.
+- A `VArray` write whose `VArray` is deleted while an `Array` of it is created raises
+  `DekerInstanceNotExistsError` (`DekerCollectionNotExistsError` if its collection is deleted); if the
+  `VArray` is still there and only an `Array` is gone, the write raises `DekerVSubsetError` with the
+  cause.
 - Small bugs found while bringing the coverage to 100%: the attributes were lost on an update,
   `None` inside attribute tuples was rejected, the errors of an attribute schema with a wrong field
   and of a filter by an invalid id were unreadable.
 - An Array, VArray or Collection whose constructor raised (an invalid id, name, schema or attributes)
   printed `Exception ignored while calling deallocator` with an `AttributeError` to stderr when it
   was dropped; it is dropped silently, and only the error of the constructor is left.
-- A creation of a collection that failed before its directory was made (cancelled, an error of the file
-  system) left its lock file behind, which `check_integrity` reported as an orphaned lock; only a creation
-  over the memory limit removed it. Any failure that leaves no collection directory removes the lock file now.
+- `update_custom_attributes` no longer changes the dictionary it is given: before, it added the other
+  attributes of the array to it, so one dictionary used for several arrays carried the attributes of the
+  first array over to the others.
 
 ### Deprecated
 
