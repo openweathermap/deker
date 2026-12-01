@@ -190,7 +190,9 @@ updated at once, and the satellite packages are released together with it: `deke
   one Array through a VArray takes about half of what it took, reading an Array directly about 40% less.
 - Creating a missing Array inside a VArray is serialised: between processes by a lock on the
   file of the VArray, between threads by a thread lock; the loser writes into the Array the winner
-  created. Creating an Array or a VArray with primary attributes holds a lock on the directory of
+  created. Through `deker-server-adapters`, which take no such lock, the creation of the loser is
+  refused with `DekerArrayAlreadyExistsError`; the loser then finds the Array the winner created and
+  writes into it the same way, and the refusal goes out only if no Array is found there. Creating an Array or a VArray with primary attributes holds a lock on the directory of
   its symlink, and the files are created in the create-only mode: a second creation of the same
   array raises `DekerArrayAlreadyExistsError` instead of leaving two files for one position.
 - The start time of a new Array inside a VArray with a time dimension is computed correctly:
@@ -246,7 +248,9 @@ updated at once, and the satellite packages are released together with it: `deke
 - A `VArray` write whose `VArray` is deleted while an `Array` of it is created raises
   `DekerInstanceNotExistsError` (`DekerCollectionNotExistsError` if its collection is deleted); if the
   `VArray` is still there and only an `Array` is gone, the write raises `DekerVSubsetError` with the
-  cause.
+  cause. When an `Array` finds its collection deleted, the write raises that
+  `DekerCollectionNotExistsError` itself, whatever the other `Arrays` met, through
+  `deker-server-adapters` too.
 - Small bugs found while bringing the coverage to 100%: the attributes were lost on an update,
   `None` inside attribute tuples was rejected, the errors of an attribute schema with a wrong field
   and of a filter by an invalid id were unreadable.

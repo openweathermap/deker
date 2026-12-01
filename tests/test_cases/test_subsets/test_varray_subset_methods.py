@@ -27,11 +27,18 @@ from pytest_mock import MockerFixture
 
 from tests.fixtures.collection import SteppedCollections
 from tests.parameters.index_exp_params import STEPPED_INDEX_EXPS, valid_index_exp_params, varray_step_cases
+from tests.test_cases.test_subsets.test_array_subset_methods import (
+    CLEARING_CELLS,
+    CLEARING_FILL,
+    CLEARING_LOOKALIKE_WRITES,
+    WRITTEN_BEFORE,
+)
 
-from deker.arrays import VArray
+from deker.arrays import Array, VArray
 from deker.client import Client
 from deker.collection import Collection
 from deker.errors import (
+    DekerArrayAlreadyExistsError,
     DekerArrayError,
     DekerCancelledError,
     DekerCollectionNotExistsError,
@@ -2072,6 +2079,73 @@ class CancelOnFirstCall:
         return self.method(*args, **kwargs)
 
 
+@pytest.fixture
+def lookalike_varray(client: Client, name: str, request: pytest.FixtureRequest) -> Iterator[VArray]:
+    """A VArray of one axis of ``CLEARING_CELLS`` cells of the dtype of the parameter, of two Arrays, so a region of two
+    cells lies in both, each cell holding ``WRITTEN_BEFORE``, with the fill value ``CLEARING_FILL``; its collection is
+    deleted after the test."""
+    collection = client.create_collection(
+        name,
+        VArraySchema(
+            dtype=request.param,
+            dimensions=[DimensionSchema(name="x", size=CLEARING_CELLS)],
+            vgrid=(2,),
+            fill_value=CLEARING_FILL,
+        ),
+    )
+    try:
+        varray = collection.create()
+        varray[:].update(np.full(CLEARING_CELLS, WRITTEN_BEFORE, dtype=request.param))
+        yield varray
+    finally:
+        collection.delete()
+
+
+class TestVArrayValuesWhoseBytesAreTheClearingBody:
+    """The values whose bytes are ``[]`` are data for a VArray too: the contract deker-server and its client rely on.
+
+    See ``CLEARING_LOOKALIKE_WRITES`` of the tests of the Array subsets for the values and why they matter.
+    """
+
+    @pytest.mark.parametrize(
+        ("lookalike_varray", "values", "index"), CLEARING_LOOKALIKE_WRITES, indirect=["lookalike_varray"]
+    )
+    def test_written_and_read_back(self, lookalike_varray: VArray, values: list[int] | int, index: Slice):
+        """The values are written into the region and read back as they are; the other cells keep their data.
+
+        Why the case exists: these values in this dtype are the two bytes 0x5B 0x5D, the body of a clearing of
+        deker-server. The server writes them as data when they come as ``application/octet-stream``, as
+        deker-server-adapters sends a write; the local write of a VArray keeps them the same way, also when the
+        region lies in two Arrays.
+        """
+        # the parameters are checked themselves: these values in this dtype are the two bytes of ``[]``
+        assert np.array(values, dtype=lookalike_varray.dtype).tobytes() == b"[]"
+        expected = np.full(CLEARING_CELLS, WRITTEN_BEFORE, dtype=lookalike_varray.dtype)
+        expected[index] = values
+
+        lookalike_varray[index].update(values)
+
+        assert np.array_equal(lookalike_varray[index].read(), values)
+        assert np.array_equal(lookalike_varray[:].read(), expected)
+
+    @pytest.mark.parametrize(
+        ("lookalike_varray", "values", "index"), CLEARING_LOOKALIKE_WRITES, indirect=["lookalike_varray"]
+    )
+    def test_cleared_to_the_fill_value(self, lookalike_varray: VArray, values: list[int] | int, index: Slice):
+        """A clearing of the same region gives its cells the fill value, after the values were written there.
+
+        The counterpart of the write: deker-server clears the region for the JSON ``[]`` of deker-server-adapters,
+        and the cells get the fill value of the schema, as a local clearing gives them.
+        """
+        expected = np.full(CLEARING_CELLS, WRITTEN_BEFORE, dtype=lookalike_varray.dtype)
+        expected[index] = CLEARING_FILL
+        lookalike_varray[index].update(values)
+
+        lookalike_varray[index].clear()
+
+        assert np.array_equal(lookalike_varray[:].read(), expected)
+
+
 def read_slowly(*args, **kwargs):
     """Stand for a read of the storage that takes two seconds."""
     time.sleep(2)
@@ -2220,6 +2294,8 @@ def varray_main_file(varray: VArray) -> Path:
     return get_main_path(varray.id, adapter.collection_path / adapter.data_dir) / (varray.id + adapter.file_ext)
 
 
+# the text of a deleted collection as the server adapters give it
+COLLECTION_GONE_ON_THE_SERVER = "Couldn't fetch array: Collection test not found"
 # the text of a deleted VArray, as ``not_deleted`` gives it for the update
 NOT_EXISTING_VSUBSET = "{subset} doesn't exist, create new or get an instance again to be able to call VSubset.update"
 
@@ -2411,21 +2487,15 @@ class TestVSubsetOfAVArrayWhoseFileIsGone:
         assert str(error.value) == NOT_EXISTING_VSUBSET.format(subset=subset)
         assert is_deleted.call_count == 2
 
-    @pytest.mark.parametrize(
-        "failure",
-        [
-            pytest.param(DekerInstanceNotExistsError("gone"), id="array-not-existing"),
-            pytest.param(DekerCollectionNotExistsError("gone"), id="collection-not-existing"),
-        ],
-    )
     @pytest.mark.parametrize("collection_deleted", [True, False], ids=["collection-deleted", "collection-in-place"])
     def test_missing_array_of_a_deleted_varray_asks_its_collection(
-        self, inserted_varray: VArray, mocker, failure: Exception, collection_deleted: bool
+        self, inserted_varray: VArray, mocker, collection_deleted: bool
     ):
         """The VArray is found deleted on the way of the error: its collection decides which error it is."""
         subset = inserted_varray[:]
         arrays = len(subset._VSubset__arrays)
-        mocker.patch.object(VSubset, "_VSubset__update_array_data", side_effect=[failure] + [None] * (arrays - 1))
+        failures = [DekerInstanceNotExistsError("gone")] + [None] * (arrays - 1)
+        mocker.patch.object(VSubset, "_VSubset__update_array_data", side_effect=failures)
         mocker.patch.object(VSubset, "_is_deleted", side_effect=[False, True])
         asked = mocker.patch.object(Collection, "_is_deleted", return_value=collection_deleted)
         expected = DekerCollectionNotExistsError if collection_deleted else DekerInstanceNotExistsError
@@ -2438,22 +2508,58 @@ class TestVSubsetOfAVArrayWhoseFileIsGone:
             assert str(error.value) == NOT_EXISTING_VSUBSET.format(subset=subset)
         assert asked.call_count == 1
 
-    def test_missing_collection_of_a_living_varray_is_a_partial_write(self, inserted_varray: VArray, mocker):
-        """An Array tells that the collection does not exist, the VArray is there: the collection is not asked."""
+    @pytest.mark.parametrize(
+        "others",
+        [
+            pytest.param(None, id="alone"),
+            pytest.param(DekerInstanceNotExistsError("gone"), id="with-a-missing-array"),
+            pytest.param(DekerLockError("held by a writer"), id="with-a-lock-error"),
+            pytest.param(OSError("disk full"), id="with-another-failure"),
+        ],
+    )
+    @pytest.mark.parametrize("varray_deleted", [False, True], ids=["varray-found-living", "varray-found-deleted"])
+    def test_missing_collection_raises_the_collection_error_itself(
+        self, inserted_varray: VArray, mocker, others: Exception | None, varray_deleted: bool
+    ):
+        """An Array tells that the collection does not exist: that error itself, nothing else is asked.
+
+        So the server adapters, whose VArray is never found deleted, give it as the local ones do.
+        """
         subset = inserted_varray[:]
         arrays = len(subset._VSubset__arrays)
-        failures = [DekerCollectionNotExistsError("gone")] + [None] * (arrays - 1)
+        failure = DekerCollectionNotExistsError(COLLECTION_GONE_ON_THE_SERVER)
+        mocker.patch.object(
+            VSubset, "_VSubset__update_array_data", side_effect=[failure, others] + [None] * (arrays - 2)
+        )
+        is_deleted = mocker.patch.object(VSubset, "_is_deleted", side_effect=[False, varray_deleted])
+        asked = mocker.spy(Collection, "_is_deleted")
+        with pytest.raises(DekerCollectionNotExistsError) as error:
+            subset.update(np.zeros(subset.shape))
+        assert error.value is failure
+        assert str(error.value) == COLLECTION_GONE_ON_THE_SERVER
+        assert is_deleted.call_count == 1  # the entry check only
+        assert asked.call_count == 0
+
+    @pytest.mark.parametrize(
+        ("first", "expected"),
+        [
+            pytest.param(DekerCriticalError("no collections directory"), DekerCriticalError, id="critical"),
+            pytest.param(TokenCancelledError("cancelled", SimpleToken()), DekerCancelledError, id="cancelled"),
+        ],
+    )
+    def test_critical_and_cancellation_win_over_a_missing_collection(
+        self, inserted_varray: VArray, mocker, first: Exception, expected: type[Exception]
+    ):
+        subset = inserted_varray[:]
+        arrays = len(subset._VSubset__arrays)
+        failures = [first, DekerCollectionNotExistsError(COLLECTION_GONE_ON_THE_SERVER)] + [None] * (arrays - 2)
         mocker.patch.object(VSubset, "_VSubset__update_array_data", side_effect=failures)
         is_deleted = mocker.patch.object(VSubset, "_is_deleted", return_value=False)
-        asked = mocker.spy(Collection, "_is_deleted")
-        with pytest.raises(DekerVSubsetError) as error:
+        with pytest.raises(expected) as error:
             subset.update(np.zeros(subset.shape))
-        assert error.value.message == (
-            f"{subset!s} is written partly: 1 of {arrays} Arrays failed, the others are written"
-        )
-        assert [text.split("(")[0] for text in error.value.exceptions] == ["DekerCollectionNotExistsError"]
-        assert is_deleted.call_count == 2
-        assert asked.call_count == 0
+        assert type(error.value) is expected
+        assert str(error.value) == str(first)
+        assert is_deleted.call_count == 1
 
     def test_missing_array_of_a_living_varray_with_a_lock_error_is_a_partial_write(
         self, inserted_varray: VArray, mocker
@@ -2815,3 +2921,215 @@ class TestVSubsetClearFlagsAndLocks:
             assert list(trash_of_varray(varray).iterdir()) == []
         finally:
             collection.delete()
+
+
+RACE_CELLS = 8
+WINNER_CELLS = np.index_exp[:4]
+LOSER_CELLS = np.index_exp[4:]
+WINNER_VALUE = 1.0
+LOSER_VALUE = 2.0
+# what the other writer does with the Array at the position before the creation of this writer is refused
+WINNER_WRITES = "the other writer creates the Array and writes its cells"
+WINNER_DELETES = "the other writer creates the Array, writes its cells and deletes the Array again"
+NOBODY = "nobody created the Array at the position"
+BY_POSITION = DekerArrayAlreadyExistsError(
+    "Array with primary attributes {'vid': 'v', 'v_position': [0]} already exists in collection race"
+)
+BY_ID = DekerArrayAlreadyExistsError("Array with id a already exists in collection race")
+
+
+class CreatedByAnotherWriter:
+    """Stand for ``create`` of the Arrays adapter in a race of two writers through a server, where the creation lock
+    of a VArray holds nothing: the other writer does its part first, then the creation of this one ends with the
+    error.
+
+    :param adapter: the Arrays adapter; its real ``create`` is taken before the patch
+    :param collection: collection of the VArray
+    :param winner: what the other writer does: ``WINNER_WRITES``, ``WINNER_DELETES`` or ``NOBODY``
+    :param error: the error the creation of this writer ends with
+    """
+
+    def __init__(self, adapter, collection: Collection, winner: str, error: Exception) -> None:
+        self.adapter = adapter
+        self.real = adapter.create
+        self.collection = collection
+        self.winner = winner
+        self.error = error
+        self.calls = 0
+
+    def __call__(self, array: Array, *, timeout, token: AbstractToken) -> None:
+        self.calls += 1
+        if self.winner != NOBODY:
+            other = Array(
+                collection=self.collection,
+                adapter=self.adapter,
+                primary_attributes=dict(array.primary_attributes),
+                custom_attributes=dict(array.custom_attributes),
+            )
+            self.real(other, timeout=timeout, token=token)
+            other[WINNER_CELLS].update(WINNER_VALUE)
+            if self.winner == WINNER_DELETES:
+                other._delete(background=False, _empty_trash=True, token=token)
+        raise self.error
+
+
+class MissedLooks:
+    """Stand for ``get_id_by_primary_attributes`` of the Arrays adapter: the first looks find nothing, as before
+    another writer created the Array, the later ones are real.
+
+    :param real: the real function
+    :param missed: number of the first looks that find nothing
+    """
+
+    def __init__(self, real, missed: int) -> None:
+        self.real = real
+        self.missed = missed
+        self.calls = 0
+
+    def __call__(self, *args, **kwargs) -> str | None:
+        self.calls += 1
+        if self.calls <= self.missed:
+            return None
+        return self.real(*args, **kwargs)
+
+
+@pytest.fixture
+def race_varray(client: Client, name: str) -> Iterator[VArray]:
+    """A fresh VArray of one Array of ``RACE_CELLS`` cells, nothing written; its collection is deleted after the
+    test."""
+    collection = client.create_collection(
+        name, VArraySchema(dtype=float, dimensions=[DimensionSchema(name="x", size=RACE_CELLS)], vgrid=(1,))
+    )
+    try:
+        yield collection.create()
+    finally:
+        collection.delete()
+
+
+class TestVSubsetWriteLosesTheCreationOfItsArray:
+    """Two writers of different cells of one missing Array of a VArray both create it; through a server the creation
+    lock holds nothing, the creation of the loser is refused, and the loser writes into the Array of the winner."""
+
+    @staticmethod
+    def arrays_of(varray: VArray) -> list[Array]:
+        """List the Arrays of a VArray in its collection.
+
+        :param varray: the VArray
+        :returns: its Arrays
+        """
+        return [array for array in varray._VArray__collection.arrays if array._vid == varray.id]
+
+    @pytest.mark.timeout(60)
+    @pytest.mark.parametrize("error", [BY_POSITION, BY_ID])
+    def test_loser_writes_into_the_array_of_the_winner(
+        self, race_varray: VArray, error: DekerArrayAlreadyExistsError, mocker: MockerFixture
+    ):
+        """The Array is looked for again after the refusal and the cells of the loser are written into it under its
+        write lock; the cells of the winner stay."""
+        subset: VSubset = race_varray[LOSER_CELLS]
+        adapter = subset._VSubset__array_adapter
+        create = CreatedByAnotherWriter(adapter, race_varray._VArray__collection, WINNER_WRITES, error)
+        mocker.patch.object(adapter, "create", side_effect=create)
+        lookups = mocker.spy(adapter, "get_id_by_primary_attributes")
+        writes = mocker.spy(Subset, "_update")
+
+        assert subset.update(LOSER_VALUE) is None
+
+        assert create.calls == 1
+        # before the lock, under the lock, after the refusal
+        assert lookups.call_count == 3
+        assert writes.call_count == 2  # the cells of the winner, then those of the loser, both by the usual way
+        expected = np.full(RACE_CELLS, np.nan)
+        expected[WINNER_CELLS] = WINNER_VALUE
+        expected[LOSER_CELLS] = LOSER_VALUE
+        assert np.array_equal(race_varray[:].read(), expected, equal_nan=True)
+        assert len(self.arrays_of(race_varray)) == 1
+
+    @pytest.mark.timeout(60)
+    @pytest.mark.parametrize(
+        ("winner", "error", "lookups"),
+        [
+            # the Array of the winner is gone before the loser looks again: the refusal goes out, no second try
+            (WINNER_DELETES, BY_POSITION, 3),
+            # refused by the id, nothing at the position: the refusal is a real error and goes out as it is
+            (NOBODY, BY_ID, 3),
+            (NOBODY, BY_POSITION, 3),
+            # other errors of the creation, the parents of the refusal too, are not a lost race: no second look
+            (NOBODY, DekerValidationError("wrong attributes"), 2),
+            (NOBODY, DekerArrayError("creation failed"), 2),
+            (WINNER_WRITES, DekerArrayError("creation failed"), 2),
+        ],
+    )
+    def test_creation_error_without_an_array_to_write_goes_out(
+        self, race_varray: VArray, winner: str, error: Exception, lookups: int, mocker: MockerFixture
+    ):
+        """The write fails as before the fix: a partial write carrying the error of the creation; the creation is
+        tried once."""
+        subset: VSubset = race_varray[LOSER_CELLS]
+        adapter = subset._VSubset__array_adapter
+        create = CreatedByAnotherWriter(adapter, race_varray._VArray__collection, winner, error)
+        mocker.patch.object(adapter, "create", side_effect=create)
+        lookup = mocker.spy(adapter, "get_id_by_primary_attributes")
+
+        with pytest.raises(DekerVSubsetError) as raised:
+            subset.update(LOSER_VALUE)
+
+        assert raised.value.message == f"{subset!s} is written partly: 1 of 1 Arrays failed, the others are written"
+        assert len(raised.value.exceptions) == 1
+        assert raised.value.exceptions[0].startswith(repr(error))
+        assert create.calls == 1
+        assert lookup.call_count == lookups
+        expected = np.full(RACE_CELLS, np.nan)
+        if winner == WINNER_WRITES:
+            expected[WINNER_CELLS] = WINNER_VALUE
+        assert np.array_equal(race_varray[:].read(), expected, equal_nan=True)
+        assert len(self.arrays_of(race_varray)) == (1 if winner == WINNER_WRITES else 0)
+
+    @pytest.mark.timeout(60)
+    @pytest.mark.parametrize("cells", [LOSER_CELLS, WINNER_CELLS, np.index_exp[:]])
+    def test_write_without_a_race_creates_the_array_once(
+        self, race_varray: VArray, cells: Slice, mocker: MockerFixture
+    ):
+        """A writer alone creates the missing Array once, looks for it twice, and writes its cells."""
+        subset: VSubset = race_varray[cells]
+        adapter = subset._VSubset__array_adapter
+        create = mocker.spy(adapter, "create")
+        lookup = mocker.spy(adapter, "get_id_by_primary_attributes")
+
+        assert subset.update(LOSER_VALUE) is None
+
+        assert create.call_count == 1
+        assert lookup.call_count == 2
+        expected = np.full(RACE_CELLS, np.nan)
+        expected[cells] = LOSER_VALUE
+        assert np.array_equal(race_varray[:].read(), expected, equal_nan=True)
+        assert len(self.arrays_of(race_varray)) == 1
+
+    @pytest.mark.timeout(60)
+    @pytest.mark.parametrize(
+        ("missed", "lookups"),
+        [
+            (0, 1),  # found by the first look: no creation lock
+            (1, 2),  # created by another writer while this one waited for the creation lock: found under it
+        ],
+    )
+    def test_existing_array_is_written_without_a_creation(
+        self, race_varray: VArray, missed: int, lookups: int, mocker: MockerFixture
+    ):
+        """An Array that exists is written and never created again; the cells written before stay."""
+        race_varray[WINNER_CELLS].update(WINNER_VALUE)
+        subset: VSubset = race_varray[LOSER_CELLS]
+        adapter = subset._VSubset__array_adapter
+        look = MissedLooks(adapter.get_id_by_primary_attributes, missed)
+        mocker.patch.object(adapter, "get_id_by_primary_attributes", side_effect=look)
+        create = mocker.spy(adapter, "create")
+
+        assert subset.update(LOSER_VALUE) is None
+
+        create.assert_not_called()
+        assert look.calls == lookups
+        expected = np.full(RACE_CELLS, np.nan)
+        expected[WINNER_CELLS] = WINNER_VALUE
+        expected[LOSER_CELLS] = LOSER_VALUE
+        assert np.array_equal(race_varray[:].read(), expected, equal_nan=True)
+        assert len(self.arrays_of(race_varray)) == 1

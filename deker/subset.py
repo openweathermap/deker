@@ -31,7 +31,9 @@ from numpy import ndarray
 
 from deker.ABC.base_subset import BaseSubset
 from deker.errors import (
+    DekerArrayAlreadyExistsError,
     DekerArrayError,
+    DekerCollectionNotExistsError,
     DekerCriticalError,
     DekerLockError,
     DekerVSubsetError,
@@ -585,15 +587,25 @@ class VSubset(BaseSubset["VArray"]):
         :param array_data: position and bounds of the inner Array and the data for it
         :param timeout: timeout of the operation as it was given
         :param token: token of the write operation
+        :raises DekerArrayAlreadyExistsError: if the creation of the missing Array is refused and still no Array is
+          found at the position
         """
         check(token)
         array = self._create_array_from_vposition(array_data.vposition)
         if not array:
             with ArrayCreationLock(self.__adapter, self.__array, self.__collection, timeout=timeout, token=token):
                 # another writer may have created the Array while this one waited for the lock
-                array = self._create_array_from_vposition(array_data.vposition) or self.__create_array(
-                    array_data.vposition, timeout=timeout, token=token
-                )
+                array = self._create_array_from_vposition(array_data.vposition)
+                if not array:
+                    try:
+                        array = self.__create_array(array_data.vposition, timeout=timeout, token=token)
+                    except DekerArrayAlreadyExistsError:
+                        # the creation lock holds nothing through a server: another writer created the Array first,
+                        # and this one writes into it; nothing found (deleted meanwhile, or refused by the id) -
+                        # the refusal goes out, the creation is not tried again
+                        array = self._create_array_from_vposition(array_data.vposition)
+                        if not array:
+                            raise
         subset = array[array_data.bounds]
         subset._update(array_data.data, timeout=timeout, token=token)
 
@@ -607,7 +619,7 @@ class VSubset(BaseSubset["VArray"]):
           others met
         :raises TokenCancelledError: if the write is cancelled before any ``Array`` is started
         :raises DekerInstanceNotExistsError: if an ``Array`` does not exist because the ``VArray`` was deleted
-        :raises DekerCollectionNotExistsError: if the collection is deleted
+        :raises DekerCollectionNotExistsError: if an ``Array`` found the collection deleted, whatever the others met
         :raises DekerLockError: if every ``Array`` that failed was not released within the write lock timeout
         :raises DekerVSubsetError: if one or more ``Arrays`` could not be written for other reasons, or for mixed ones
         """
@@ -646,6 +658,10 @@ class VSubset(BaseSubset["VArray"]):
         cancelled = [e for e in exceptions if isinstance(e, TokenCancelledError)]
         if cancelled:
             raise cancelled[0]
+        # the collection does not exist: its error itself, whatever the others met; nothing written is left then
+        gone = [e for e in exceptions if isinstance(e, DekerCollectionNotExistsError)]
+        if gone:
+            raise gone[0]
         # an Array that does not exist: the VArray is looked at only now, never on the way of success
         if any(isinstance(e, NOT_EXISTING_ERRORS) for e in exceptions) and self._is_deleted():
             raise_deleted(self, VSubset.update.__qualname__)

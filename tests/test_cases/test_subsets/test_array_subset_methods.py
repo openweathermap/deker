@@ -947,6 +947,85 @@ if __name__ == "__main__":
     pytest.main()
 
 
+# Values whose bytes are exactly the body of a clearing of deker-server, ``[]``: the two bytes 0x5B 0x5D. Two cells of
+# uint8 or int8 with 91 and 93, or one cell of int16 or uint16 with 23899 (little-endian), give these bytes.
+# deker-server-adapters sends a write of them as the same two bytes, ``application/octet-stream``, and a clearing as
+# the JSON ``[]``; deker-server tells the two apart by the content type alone (a server that looked at the body only
+# cleared such a write and lost the data silently). These tests pin the local side of that contract: for DEKER the
+# values are ordinary data, written and read back as they are, and a clearing of the same region gives the fill value.
+# The dtype, the values, the index of the region in an array of CLEARING_CELLS cells
+CLEARING_LOOKALIKE_WRITES = [
+    pytest.param(np.uint8, [91, 93], np.s_[1:3], id="uint8-91-93"),
+    pytest.param(np.int8, [91, 93], np.s_[1:3], id="int8-91-93"),
+    pytest.param(np.int16, [23899], np.s_[1:2], id="int16-23899"),
+    pytest.param(np.uint16, [23899], np.s_[1:2], id="uint16-23899"),
+    pytest.param(np.int16, 23899, np.s_[1], id="int16-23899-one-cell-by-an-index"),
+]
+CLEARING_CELLS = 4  # the cells of the arrays of the tests of these values, on one axis
+CLEARING_FILL = 5  # their fill value: what a clearing leaves
+WRITTEN_BEFORE = 7  # what their cells hold before the test
+
+
+@pytest.fixture
+def lookalike_array(client: Client, name: str, request: pytest.FixtureRequest) -> Array:
+    """An Array of one axis of ``CLEARING_CELLS`` cells of the dtype of the parameter, each holding ``WRITTEN_BEFORE``,
+    with the fill value ``CLEARING_FILL``; its collection is deleted after the test."""
+    collection = client.create_collection(
+        name,
+        ArraySchema(
+            dtype=request.param, dimensions=[DimensionSchema(name="x", size=CLEARING_CELLS)], fill_value=CLEARING_FILL
+        ),
+    )
+    try:
+        array = collection.create()
+        array[:].update(np.full(CLEARING_CELLS, WRITTEN_BEFORE, dtype=request.param))
+        yield array
+    finally:
+        collection.delete()
+
+
+class TestValuesWhoseBytesAreTheClearingBody:
+    """The values whose bytes are ``[]`` are data for DEKER: the contract deker-server and its client rely on."""
+
+    @pytest.mark.parametrize(
+        ("lookalike_array", "values", "index"), CLEARING_LOOKALIKE_WRITES, indirect=["lookalike_array"]
+    )
+    def test_written_and_read_back(self, lookalike_array: Array, values: list[int] | int, index: Slice):
+        """The values are written into the region and read back as they are; the other cells keep their data.
+
+        Why the case exists: these values in this dtype are the two bytes 0x5B 0x5D, the body of a clearing of
+        deker-server. The server writes them as data when they come as ``application/octet-stream``, as
+        deker-server-adapters sends a write; the local write keeps them the same way, so a client of the server and a
+        local client store the same.
+        """
+        # the parameters are checked themselves: these values in this dtype are the two bytes of ``[]``
+        assert np.array(values, dtype=lookalike_array.dtype).tobytes() == b"[]"
+        expected = np.full(CLEARING_CELLS, WRITTEN_BEFORE, dtype=lookalike_array.dtype)
+        expected[index] = values
+
+        lookalike_array[index].update(values)
+
+        assert np.array_equal(lookalike_array[index].read(), values)
+        assert np.array_equal(lookalike_array[:].read(), expected)
+
+    @pytest.mark.parametrize(
+        ("lookalike_array", "values", "index"), CLEARING_LOOKALIKE_WRITES, indirect=["lookalike_array"]
+    )
+    def test_cleared_to_the_fill_value(self, lookalike_array: Array, values: list[int] | int, index: Slice):
+        """A clearing of the same region gives its cells the fill value, after the values were written there.
+
+        The counterpart of the write: deker-server clears the region for the JSON ``[]`` of deker-server-adapters,
+        and the cells get the fill value of the schema, as a local clearing gives them.
+        """
+        expected = np.full(CLEARING_CELLS, WRITTEN_BEFORE, dtype=lookalike_array.dtype)
+        expected[index] = CLEARING_FILL
+        lookalike_array[index].update(values)
+
+        lookalike_array[index].clear()
+
+        assert np.array_equal(lookalike_array[:].read(), expected)
+
+
 def read_slowly(*args, **kwargs):
     """Stand for a read of the storage that takes two seconds."""
     time.sleep(2)
