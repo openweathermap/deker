@@ -25,6 +25,21 @@ If you have several collections on the same storage, you can iterate them with t
       for collection in client:
          print(collection)
 
+For type checkers ``Collection`` is generic over the kind of arrays it holds:
+``create_collection`` with an ``ArraySchema`` gives a ``Collection[Array]``, with a
+``VArraySchema`` a ``Collection[VArray]``, and ``create``, ``filter`` and iteration follow that
+type. A collection read from the storage can be either, so ``get_collection`` returns
+``Collection[Array] | Collection[VArray] | None``; check ``varray_schema`` to tell::
+
+   with Client("file:///tmp/deker") as client:
+      collection = client.create_collection("winds", VArraySchema(...))  # Collection[VArray]
+      varray = collection.create({"model": "gfs"})                         # VArray
+      vsubset = varray[0:10]                                               # VSubset
+
+      stored = client.get_collection("weather")
+      if stored is not None and stored.varray_schema is None:
+         arrays: Collection[Array] = stored
+
 ``Collection`` object has several useful properties and methods for self-managing::
 
    with Client("file:///tmp/deker") as client:
@@ -289,21 +304,36 @@ slicing parameters::
 DEKER™ allows you to index and slice its ``Array`` and ``VArray`` not only with integers, but with
 the ``types`` by which the dimensions are described.
 
-But let's start with a **constraint**.
-
-
 Step
 ~~~~
 
-Since a ``VArray`` is split in separate files, and each file can contain an ``Array`` with more
-than one dimension, the calculation of their inner bounds is a non-trivial problem.
+The ``step`` of a slice works as it does in NumPy, for both ``Array`` and ``VArray``:
+``array[::2]`` takes every other cell, ``array[::-1]`` reverses the axis, ``array[10:2:-2]`` walks
+backwards. A ``VArray`` splits the selection over its ``Arrays`` itself, whatever the ``vgrid``::
 
-That's why the ``step`` parameter **is limited** to ``1`` for both ``Array`` and ``VArray``
-dimensions. This constraint is introduced to keep consistent behavior, although that there is no
-such a problem for ``Array``.
+   varray[::3, 5, ::-1]          # every third row, one column, the last axis reversed
+   varray[::2].update(data)      # data has the shape of the selection
+   varray[1::2].clear()
 
-Workaround for ``VArray`` would be to read your data and slice it again with steps, if you need,
-as it will be a ``numpy.ndarray``.
+Besides integers, a step may be expressed in the values an axis is described with:
+
+* on a ``TimeDimension`` a ``datetime.timedelta`` step shall be a non-zero multiple of the
+  dimension ``step``: ``array[start::timedelta(hours=6)]`` with an hourly axis takes every sixth
+  hour, ``-timedelta(hours=6)`` walks backwards;
+* on a ``Dimension`` with a ``scale`` a ``float`` step shall be a non-zero multiple of the scale
+  ``step`` and is counted in the values of the scale: on a latitude axis described as
+  ``Scale(start_value=90.0, step=-0.25)`` the step ``-1.0`` walks from the north to the south, that
+  is forwards along the axis, and ``1.0`` walks backwards;
+* on a ``Dimension`` with ``labels`` only integer steps are valid: ``array[:, "a":"e":2]``.
+
+A zero step, a boolean step, a step of a kind the axis does not accept (a ``float`` on a time axis,
+a ``timedelta`` on a scale, a ``str`` anywhere) and a step that is not a multiple of the axis step
+raise ``DekerIndexError``, which is an ``IndexError`` too. So does a selection that ends up empty,
+for instance a negative step whose ``start`` lies before its ``stop``.
+
+.. note::
+   A ``timedelta`` is a step, never a position: ``start`` and ``stop`` of a time axis take
+   ``datetime`` objects, ISO 8601 strings or timestamps.
 
 
 Start and Stop
@@ -359,7 +389,7 @@ representation of the bounds which will be applied to your data.
 
 .. attention::
    Fancy index values must **exactly** match your dimension time, ``Scale`` or ``label`` values,
-   otherwise, you will get ``IndexError``.
+   otherwise, you will get ``DekerIndexError`` (an ``IndexError`` too).
 
 You have not yet approached your data, but you are closer and closer.
 
@@ -421,7 +451,8 @@ old values **updating**.
 
 The shape of the data, that you pass into this method, shall match the shape of the ``Subset`` or
 ``VSubset``. It is impossible to insert 10 values into 9 cells. It is also impossible to insert
-them into 11 cells, as there are no instructions how to arrange them properly. ::
+them into 11 cells, as there are no instructions how to arrange them properly: data of another
+shape raise ``DekerIndexError`` (an ``IndexError`` too) and nothing is written. ::
 
    import numpy as np
    from datetime import datetime
@@ -436,23 +467,41 @@ them into 11 cells, as there are no instructions how to arrange them properly. :
 
        subset.update(data)
 
-The provided data ``dtype`` shall match the dtype of ``Array`` or ``VArray`` set by the schema or
-shall have the correspondent Python type to be converted into such ``dtype``::
+A scalar is the exception to the shape rule: it fills every cell of the ``Subset`` or ``VSubset``,
+whatever its shape, so ``subset.update(0.0)`` zeroes the whole selection of an ``Array`` and of a
+``VArray`` alike::
+
+   with Client("file:///tmp/deker") as client:
+       collection: Collection = client.get_collection("weather")
+       array: Array = collection.filter({"dt": datetime(2023, 1, 1, 0)}).first()
+       array[:, :, 0].update(273.15)  # one value in every cell of the selection
+
+Numpy data is written as it is: the ``dtype`` of a ``numpy.ndarray`` or a numpy scalar shall be
+exactly the dtype of the ``Array`` or ``VArray`` set by the schema, otherwise
+``DekerArrayTypeError`` is raised; numpy types are never converted to one another. Python
+numbers (a scalar, a list or a tuple, nested as deep as the selection has dimensions) are
+converted to the array dtype, provided every value fits it: an integer dtype takes the values it
+holds exactly (no wrapping, no fractions, no ``nan``), a float dtype takes the values it holds up
+to rounding (a finite value stays finite), a complex dtype applies the same to both parts. A value
+that does not fit raises
+``DekerArrayTypeError`` before anything is written::
 
    with Client("file:///tmp/deker") as client:
        collection: Collection = client.get_collection("weather")
        array: Array = collection.filter({"dt": datetime(2023, 1, 1, 0)}).first()
        subset = array[:]  # captures full array shape
 
-       data = np.random.random(subset.shape).tolist  # converts data into Python list of Python floats
+       data = np.random.random(subset.shape).tolist()  # Python list of Python floats
 
        subset.update(data)  # data will be converted to array.dtype
+
+       array[0, 0, 0].update(300)  # DekerArrayTypeError for a uint8 array: 300 does not fit
 
 If your ``Array`` or ``VArray`` is utterly empty, ``Subset`` or ``VSubset`` will create a
 ``numpy.ndarray`` of the ``Array`` shape filled with the ``fill_value`` from the ``Collection``
 schema and than, using the indicated bounds, it will insert the data provided by you in this array.
 Afterwards it will be dumped to the storage. In the scope of ``VArray`` it will work in the same
-manner, except that only corresponding affected inner ``Array`` will be created.
+manner, except that only corresponding affected ``Array`` of the ``VArray`` will be created.
 
 If there is some data in your ``Array`` or ``VArray`` and you provide some new values by this
 method, the old values in the affected bounds will be substituted with new ones::
@@ -505,6 +554,15 @@ from the file. But the file still exists and retains ``Array`` or ``VArray`` met
 
        array[:].clear()
        print(array[:].read()) # a numpy.ndarray full of `nans`
+
+A clearing of every cell of an ``Array`` (counted by the cells, whatever the shape of the subset)
+does not change the file: it puts a new empty file with the same metadata in place of the old one,
+and the old file goes to the trash of the storage, so the readers of the old file read it to its
+end. A clearing of a part sets the cells in the file. ``VSubset.clear`` deletes the ``Arrays`` of
+the ``VArray`` it covers entirely (by their shape) and clears the others as ``Subset.clear`` does.
+A clearing that put something into the trash empties the trash at the end; with
+``background=True`` it returns at once and empties the trash in a daemon thread (see
+:ref:`deletion`).
 
 
 Describe
@@ -601,26 +659,218 @@ It provides even more opportunities. Refer to ``xarray.DataArray`` API_ for deta
 
 Locks
 ======
-DEKER™ is thread and process safe. It uses its own locks for the majority of operations.
-DEKER™ locks can be divided into two groups: **read** and **write** locks
+DEKER™ is thread and process safe: the files of the storage are protected by locks of the operating
+system (``flock``) taken on the data files themselves. The locks are **read** (shared) and
+**write** (exclusive) locks.
 
-**Read locks** can be shared between threads and processes with no risk of data corruption.
+A **read** of an ``Array`` holds a shared lock on its file from the start of the read to its end:
+any number of readers may read the file at once, and a writer waits for them to leave.
 
-**Write locks** are exclusive and are taken for the files with correspondent data content.
-Only the process/thread, which has already acquired a write lock, may produce any changes
-in the data.
+A **write** into an ``Array`` (``update``, ``clear`` (a clearing of a part, not full),
+``update_custom_attributes``) holds an exclusive lock on its file: the writer waits
+for the readers of the file to leave (``write_lock_timeout`` seconds at most,
+checked every ``write_lock_check_interval`` seconds, then ``DekerLockError``)
+and keeps everybody out while it writes.
+A reader that meets a writer does not wait: it gets ``DekerLockError`` at once.
 
-It means that if one process is already writing some data into a ``HDF5`` file (or into
-an ``Array``) and some other processes want to read from it or to write some other data
-into the same file, they will receive a ``DekerLockError``.
+A **clearing of every cell** of an ``Array`` takes an exclusive lock on the directory of its file
+(only another such clearing waits for it), then a shared lock on the file, which waits for the
+writer and lets the readers in. It puts a new empty file in place of the old one, and the readers
+of the old file read it to its end.
+
+A **deletion** takes no lock and waits for nobody: see :ref:`deletion`.
 
 .. note::
    Reading data from an ``Array``, which is locked for writing, is impossible.
 
-Speaking about ``VArray`` it means that several processes are able to update data
-in several non-intersecting ``VSubsets``. In case if any updating ``VSubset`` intersects
-with another one, the update operation will be rejected for the ``VSubset``, which met
-the write lock.
+A ``VArray`` has no lock of its own. It finds its ``Arrays`` without touching their files: it
+knows their schema and attributes already, and the storage gives it the id of the ``Array`` at a
+position. So the file of an ``Array`` is opened once, for the data, and a writer holding it does
+not stop the search. A ``VArray`` write goes ``Array`` by ``Array``: every ``Array`` of it is held
+exclusively only while its part of the data is written, as a plain ``Array`` write holds it. So
+several processes may write into one ``VArray`` at the same time: the writers of different
+Arrays never wait for each other, and the writers of one Array queue on it, each waiting for the
+previous one as it waits for readers. The parts of the Array they write do not get mixed; when they
+write the same cells, the last writer wins. If an Array is still held when ``write_lock_timeout``
+is over, the ``VArray`` update raises ``DekerLockError``, with the Arrays written meanwhile left as
+they are: nothing is broken, and the write can simply be repeated. When an Array fails for another
+reason, with or without lock timeouts next to it, the update raises ``DekerVSubsetError`` listing
+every cause.
 
-Please note that operation of custom attributes updating also locks Array or VArray files
-for writing.
+An Array of a ``VArray`` that does not exist yet is created by the first writer to reach it. The
+creation of an ``Array`` with primary attributes (an Array has them: the ``VArray`` id and the
+position) holds the directory of its symlink exclusively, so two creators of one Array, through a
+``VArray`` or through the ``arrays`` manager, never create two files for one position: the second
+one learns that the Array exists. The writers of one fresh ``VArray`` also take a short lock on the
+directory of the ``VArray`` file while they create its Arrays, so the later writers find the Array
+and update it instead of failing. An update of the custom attributes of a ``VArray`` holds its json
+file exclusively, waiting for the previous updater as a writer waits, and does not wait for the
+creation of the Arrays. It writes the new metadata next to the file and replaces the file in one
+step, so a reader never meets a half-written file; the next updater takes the lock on the new file.
+
+The locks live in the kernel: a process that dies in the middle of a read or a write releases its
+locks at once, nobody waits for a dead reader or writer, and no file is left behind. There is
+nothing to clean up after a crash. No lock file is made. The creation of a collection makes its
+directory with its json file, empty, and holds the json file exclusively until it has written it:
+two processes creating one collection wait for each other, and the second one finds the collection
+created. An empty json file is a collection not created yet: it is neither listed nor found. The
+``<collection name>.lock`` files of the earlier versions are not read any more and are left as
+they are.
+
+.. note::
+   ``flock`` works for the processes of one machine whatever way they run, in containers sharing a
+   volume as well. It does not work on network file systems such as NFS: the locks of different
+   machines do not see each other there. Put the storage of DEKER™ on a local disk of the machine
+   that writes into it.
+
+.. note::
+   DEKER™ before 2.0.0 marked the Arrays a ``VArray`` was writing with ``.varraylock`` files, which
+   a crashed writer left behind. The new versions neither make nor respect them. Call
+   ``client.clear_locks()`` once after the upgrade to remove the leftovers of the old versions; the
+   method is deprecated and will be removed in 3.0.0.
+
+.. _deletion:
+
+Deletion and the trash
+======================
+The client creates two directories in the storage when it opens: ``collections``, where the
+collections live, and ``trash``, next to it, where the deleted files wait for their removal.
+Nothing else creates them again. Both are always in the root of the storage, on one file system,
+so a file goes to the trash by a rename.
+
+A deletion takes no lock and waits for nobody: ``Array.delete``, ``VArray.delete``,
+``Collection.delete`` and ``Collection.clear`` move the files to the trash at once and then empty
+the trash, which frees the disk space. The order of the moves:
+
+- an ``Array``: its symlink, then its file;
+- a ``VArray``: its symlink, then each of its ``Arrays`` (found by their symlinks, without reading
+  their metadata), then its json file;
+- a collection: its directory, with everything in it, in one rename;
+- a clearing of a collection: the directories inside it one by one, then the symlinks left without
+  their files; the json file of the collection stays.
+
+The data is no longer available from the moment it is moved:
+
+- A reader or a writer that holds a file when it is moved goes on with it: a reader reads it to its
+  end, the changes of a writer go into the file in the trash and are lost.
+- An operation that starts afterwards raises ``DekerInstanceNotExistsError``; a search by id
+  returns ``None``, and the iteration skips what disappears meanwhile. When the collection itself
+  is deleted, the operations of its arrays and of their subsets, and ``create``, ``clear`` and the
+  iteration of the ``Collection`` raise ``DekerCollectionNotExistsError`` instead; its ``filter``
+  finds nothing, and its ``delete`` does nothing. A collection of the same name may always be
+  created anew.
+- A creation of an ``Array`` or a ``VArray`` that meets the deletion of its collection removes
+  what it created and raises ``DekerCollectionNotExistsError``; one that meets the clearing of its
+  collection or the deletion of its ``VArray`` removes what it created and raises
+  ``DekerInstanceNotExistsError``. A ``VArray`` write raises ``DekerInstanceNotExistsError`` when
+  the ``VArray`` is deleted (``DekerCollectionNotExistsError`` when its collection is), and
+  ``DekerVSubsetError`` with the cause when only an ``Array`` of it is gone.
+
+The emptying of the trash removes everything in the trash, also what an earlier emptying left, and
+several emptyings at once do not disturb each other. It is never cancelled. When something is not
+removed, the operation raises ``DekerTrashError``: the deletion is done and the data is no longer
+available, but its disk space is not freed; the next emptying removes the rest. With
+``background=True`` the operation returns right after the moves and empties the trash in a daemon
+thread, whose error goes to the log of DEKER™. ``Client.empty_trash()`` empties the trash on demand
+and takes the same ``background``::
+
+   with Client("file:///tmp/deker") as client:
+       collection = client.get_collection("weather")
+       collection.filter({"id": array_id}).last().delete()  # waits for the emptying
+       collection.clear(background=True)  # returns after the moves
+       client.empty_trash()  # removes what the earlier emptyings left
+
+A server that empties the trash itself passes ``_empty_trash=False``: the operation only moves the
+files.
+
+The search of an ``Array`` for its deletion,
+``collection.arrays.filter({"id": array_id}, for_deletion=True).last()``, reads the metadata of the
+local storage without the lock of the file: it does not wait for the lock. A writer that changes
+the file makes this read fail for a moment, so the search reads again until ``write_lock_timeout``
+of the client is over. Then it reads the file once more under the shared lock:
+
+- a writer still holds the file: the search raises ``DekerLockError`` with the text
+  ``Array <id> is locked by a writer, its metadata cannot be read for the deletion``;
+- nobody holds the file: the file is broken, and the error of its read goes out;
+- the file is gone: the ``Array`` is not found.
+
+Every other search and operation reads the metadata under the shared lock, as before.
+
+A missing ``collections`` or ``trash`` directory is critical: every operation checks them at its
+start (the deletions and the clearings check the trash too) and raises ``DekerCriticalError``, with
+a critical record in the log. It is not a ``DekerBaseApplicationError``, so the handlers of the
+errors of DEKER™ do not catch it: the service stops, and the client creates the directories again
+when it opens next time.
+
+.. note::
+   The deletion is safe against the readers and the writers only when every process working with
+   the storage runs DEKER™ 2.0.0 or newer: the earlier versions neither know the trash nor the
+   rules of the creators above.
+
+A process that dies between two moves leaves the deletion half-done. Deleting the ``VArray`` again
+finishes it: its json file goes last, so it is still found by id. An ``Array`` whose symlink is
+moved but whose file is not is reported by ``check_integrity`` as ``symlink_missing``, and the
+repair of that finding brings the ``Array`` back: repair it only when you want it back, or delete
+the file.
+
+Integrity check
+================
+``client.check_integrity()`` walks a local storage and returns an ``IntegrityReport`` with
+everything it has found. The checks are named by the ``IntegrityCheck`` enum, from the cheapest to
+the most expensive:
+
+- ``collections``: every collection initialises; a collection directory without its json file, or
+  with an empty one, is found; a collection file of an older metadata version is reported with the
+  fields a rewrite in the current format would add, remove or change, as it opens with the defaults
+  of the current version and is never rewritten;
+- ``markers``: no markers of ``VArray`` writes are left by DEKER™ before 2.0.0;
+- ``arrays``: every main file initialises an ``Array`` or a ``VArray``; an ``Array`` of a VArray
+  collection refers to an existing ``VArray``, has its ``v_position`` inside the ``vgrid`` and
+  carries the time attributes of its ``v_position``;
+- ``links``: main files and symlinks point at each other, with one array per directory of primary
+  attributes; a temporary file left in a data directory by an interrupted clearing of every cell of
+  an ``Array`` or update of the custom attributes of a ``VArray`` is a ``stray_file``;
+- ``data``: one cell of every ``Array`` reads back with the dtype of the collection;
+- ``counters``: the counter of empty cells of every ``Array`` equals the number of fill values in
+  its data.
+
+The default set is the first four: they read metadata and symlinks only. ``data`` reads one cell of
+every array and ``counters`` reads every array whole, so they run on request only.
+
+.. code-block:: python
+
+   from deker import Client
+   from deker.types import IntegrityCheck
+
+   with Client("file:///tmp/deker") as client:
+       report = client.check_integrity()                       # every collection, the default checks
+       report = client.check_integrity("weather", checks=[IntegrityCheck.links])
+       report = client.check_integrity(checks=IntegrityCheck)  # everything, the data included
+
+       if not report.ok:
+           for finding in report.findings:
+               print(finding.check, finding.kind, finding.collection, finding.array_id, finding.path)
+               print(finding.message, finding.repairable)
+
+A finding tells which check made it, what exactly was found (``IntegrityFindingKind``), the
+collection, the array and the file it is about, and whether it can be repaired. ``str(report)`` is
+the same text that goes to the log and, with ``to_file``, to a file. ``stop_on_error=True`` raises
+``DekerIntegrityError`` at the first finding instead of collecting them all.
+
+``repair=True`` repairs the findings that can be repaired once their collection is checked: a
+collection directory without its json file, or with an empty one, is moved to the trash with
+everything in it and the trash is emptied, unless its creator holds the json file; a missing
+symlink is created, a broken or misplaced one is removed with the empty directories above it; a
+temporary file of a data directory is removed, unless a live operation holds its main file; the
+markers of the old versions are removed; the time attributes of an ``Array`` of a ``VArray`` are
+calculated from its ``v_position`` again; the counter of empty cells is counted again. What cannot
+be repaired stays in the report: unreadable metadata, corrupted data, two arrays with the same
+primary attributes (the checker cannot tell which one is right), a plain file among the symlinks.
+``report.unrepaired`` lists what is left.
+
+The symlinks point at the files by their absolute paths. A storage moved to another directory has
+every symlink broken: ``check_integrity(repair=True)`` removes them and creates them again at the
+new place.
+
+``workers`` sets the number of threads that check the arrays of a collection. Repairs and several
+workers are safe only when nobody else works with the storage: stop every other process first.
