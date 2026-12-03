@@ -60,6 +60,18 @@ from deker.types.private.typings import Slice
 from deker.types.public.classes import Scale
 
 
+class FailAt:
+    """The worker of the Arrays of a VArray write that fails with the error given for the position, writing nothing."""
+
+    def __init__(self, errors: dict[tuple[int, ...], Exception]) -> None:
+        self.errors = errors
+
+    def __call__(self, array_data: ArrayPositionedData, *, timeout: Any, token: AbstractToken) -> None:
+        error = self.errors.get(array_data.vposition)
+        if error is not None:
+            raise error
+
+
 class TestVArraySubset:
     @pytest.mark.parametrize(
         ("slice_", "result"),
@@ -655,6 +667,85 @@ class TestVArraySubset:
             subset.update(np.zeros(subset.shape))
         assert not isinstance(info.value, DekerCriticalError)
         assert len(info.value.exceptions) == arrays
+
+
+class TestVSubsetWriteErrors:
+    """The errors of the failed Arrays of a VArray write are kept in the error raised, in the order of the Arrays."""
+
+    @staticmethod
+    def positions(subset: VSubset) -> list[tuple[int, ...]]:
+        """Give the positions of the Arrays of a write, in their order.
+
+        :param subset: the subset written
+        :returns: the positions
+        """
+        return [position.vposition for position in subset._VSubset__arrays]
+
+    def test_group_holds_the_errors_of_the_arrays_in_the_order_of_their_positions(
+        self, inserted_varray: VArray, mocker: MockerFixture
+    ):
+        subset = inserted_varray[:]
+        positions = self.positions(subset)
+        assert len(positions) > 3
+        # given out of the order of the positions: the group follows the positions, not the dict
+        errors = {position: OSError(f"disk full at {position}") for position in (positions[2], positions[0])}
+        errors[positions[-1]] = DekerArrayError(f"broken at {positions[-1]}")
+        mocker.patch.object(VSubset, "_VSubset__update_array_data", side_effect=FailAt(errors))
+        expected = [errors[position] for position in positions if position in errors]
+        with pytest.raises(DekerVSubsetError) as info:
+            subset.update(np.zeros(subset.shape))
+        group = info.value
+        assert type(group) is DekerVSubsetError
+        assert type(group.errors) is tuple
+        assert len(group.errors) == 3
+        assert all(kept is error for kept, error in zip(group.errors, expected, strict=True))
+        assert [text.partition("\n")[0] for text in group.exceptions] == [repr(error) for error in expected]
+        assert (
+            group.message
+            == f"{subset!s} is written partly: 3 of {len(positions)} Arrays failed, the others are written"
+        )
+        assert str(group).startswith(f"{group.message}; exceptions:\n\n1) {expected[0]!r}\n")
+
+    @pytest.mark.parametrize("held", [1, 0], ids=["some-arrays-held", "every-array-held"])
+    def test_lock_error_holds_the_lock_errors_of_the_arrays(
+        self, inserted_varray: VArray, mocker: MockerFixture, held: int
+    ):
+        """Every failed Array was not released in time: DekerLockError as before, with the lock errors inside."""
+        subset = inserted_varray[:]
+        positions = self.positions(subset)
+        failed = positions[held:]
+        errors = {position: DekerLockError(f"held {position}") for position in reversed(failed)}
+        mocker.patch.object(VSubset, "_VSubset__update_array_data", side_effect=FailAt(errors))
+        expected = [errors[position] for position in failed]
+        with pytest.raises(DekerLockError) as info:
+            subset.update(np.zeros(subset.shape))
+        error = info.value
+        assert type(error) is DekerLockError
+        assert type(error.errors) is tuple
+        assert all(kept is lock for kept, lock in zip(error.errors, expected, strict=True))
+        assert str(error) == (
+            f"{subset!s} is written partly: {len(failed)} of {len(positions)} Arrays were not released in time, "
+            f"the others are written; repeat the write: {'; '.join(str(lock) for lock in expected)}"
+        )
+        assert error.args == (str(error),)
+
+    def test_locks_among_other_failures_are_one_group_with_every_error(
+        self, inserted_varray: VArray, mocker: MockerFixture
+    ):
+        """A lock error next to another failure: one group, the lock error inside as it is, no group of the locks."""
+        subset = inserted_varray[:]
+        positions = self.positions(subset)
+        lock, other = DekerLockError("held by a writer"), OSError("disk full")
+        mocker.patch.object(
+            VSubset, "_VSubset__update_array_data", side_effect=FailAt({positions[1]: other, positions[0]: lock})
+        )
+        with pytest.raises(DekerVSubsetError) as info:
+            subset.update(np.zeros(subset.shape))
+        group = info.value
+        assert len(group.errors) == 2
+        assert group.errors[0] is lock
+        assert group.errors[1] is other
+        assert lock.errors == ()
 
 
 def array_main_file(array) -> Path:

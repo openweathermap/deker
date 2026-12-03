@@ -120,9 +120,17 @@ class DekerIntegrityError(DekerBaseApplicationError):
 
 
 class DekerLockError(DekerBaseApplicationError):
-    """If a lock cannot be taken: a reader meets a writer, or a writer does not get the file within the timeout."""
+    """If a lock cannot be taken: a reader meets a writer, or a writer does not get the file within the timeout.
 
-    pass
+    :param args: the message, as of any exception
+    :param errors: the errors this one stands for: the lock errors of the ``Arrays`` of a ``VArray`` write that were
+      not released in time, in the order of their positions; empty for the lock of one file. The default lets
+      ``pickle`` and ``copy`` make the error again from its message, and then they put the errors back
+    """
+
+    def __init__(self, *args: object, errors: tuple[Exception, ...] = ()) -> None:
+        super().__init__(*args)
+        self.errors = errors
 
 
 class DekerInstanceNotExistsError(DekerBaseApplicationError):
@@ -159,21 +167,28 @@ class DekerExceptionGroup(DekerBaseApplicationError):
 
     Name, message and reasonable tracebacks of all
     of these exceptions shall be collected in a list
-    and passed to this class along with some message::
+    and passed to this class along with some message, and the exceptions themselves as ``errors``::
 
         futures = [executor.submit(func, arg) for arg in iterable]
 
-        exceptions = []
+        errors, exceptions = [], []
         for future in futures:
             try:
                 future.result()
             except Exception as e:
+                errors.append(e)
                 exceptions.append(repr(e) + "\n" + traceback.format_exc(-1))
+
+    :param message: what failed
+    :param exceptions: the texts of the errors, each with its traceback
+    :param errors: the errors themselves, in the order of their texts; not given - none. The default lets ``pickle``
+      and ``copy`` make the error again from its message and texts, and then they put the errors back
     """
 
-    def __init__(self, message: str, exceptions: list[str]):
+    def __init__(self, message: str, exceptions: list[str], *, errors: tuple[Exception, ...] = ()):
         self.message = message
         self.exceptions = exceptions
+        self.errors = errors
         super().__init__(message, exceptions)
 
     def __str__(self) -> str:
@@ -197,8 +212,8 @@ class DekerVSubsetError(DekerSubsetError, DekerExceptionGroup):
     """If something goes wrong while VSubset managing.
 
     A ``VSubset`` reads, writes and clears the ``Arrays`` of its ``VArray`` one by one in an executor,
-    so this exception is a group of the messages of the ``Arrays`` that failed; the other ``Arrays``
-    are processed.
+    so this exception is a group of the messages of the ``Arrays`` that failed (``exceptions``) and of their errors
+    themselves (``errors``), in the order of the positions of the ``Arrays``; the other ``Arrays`` are processed.
     """
 
 

@@ -130,6 +130,11 @@ updated at once, and the satellite packages are released together with it: `deke
   fit an `Array` or a `VArray`, or the data of an `update()` do not fit the subset. It replaces the
   built-in `IndexError` of these places, the texts are kept, and the code that catches `IndexError`
   goes on catching it.
+- The errors of a VArray write hold the errors of its failed Arrays themselves in `errors`, a tuple in
+  the order of the positions of the Arrays: `DekerVSubsetError` (any `DekerExceptionGroup` takes them by
+  the keyword-only `errors`) and the `DekerLockError` raised when every failed Array was not released in
+  time (`DekerLockError` takes the keyword-only `errors` too). The texts, `exceptions`, `message` and the
+  classes are unchanged; an error made without them holds an empty tuple.
 - `WaitingReadArrayLock`, a shared lock of an `Array` that waits for the writer up to the timeout of the
   call, and `ClearingArrayLock`, the lock of the directory of an `Array` that a clearing of all its cells
   takes.

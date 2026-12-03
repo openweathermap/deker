@@ -15,6 +15,7 @@ from deker.errors import (
     DekerBaseApplicationError,
     DekerCancelledError,
     DekerCriticalError,
+    DekerExceptionGroup,
     DekerIndexError,
     DekerLockError,
     DekerTimeoutError,
@@ -40,6 +41,65 @@ class TestDekerVSubsetError:
 
     def test_is_an_application_error(self):
         assert issubclass(DekerVSubsetError, DekerBaseApplicationError)
+
+    @pytest.mark.parametrize("group_class", [DekerExceptionGroup, DekerVSubsetError])
+    def test_holds_no_errors_when_none_given(self, group_class: type[DekerExceptionGroup]):
+        """The groups made without the errors, by the adapters of the server and by housekeeper, hold none."""
+        error = group_class("written partly", ["OSError: Array 1"])
+        assert error.errors == ()
+        assert error.args == ("written partly", ["OSError: Array 1"])
+
+    @pytest.mark.parametrize("group_class", [DekerExceptionGroup, DekerVSubsetError])
+    def test_holds_the_errors_given_and_keeps_its_text(self, group_class: type[DekerExceptionGroup]):
+        failures = (OSError("disk full"), DekerLockError("held"))
+        error = group_class("written partly", ["OSError: Array 1", "DekerLockError: Array 2"], errors=failures)
+        assert error.errors is failures
+        assert error.message == "written partly"
+        assert error.exceptions == ["OSError: Array 1", "DekerLockError: Array 2"]
+        assert error.args == ("written partly", ["OSError: Array 1", "DekerLockError: Array 2"])
+        assert str(error) == "written partly; exceptions:\n\n1) OSError: Array 1\n2) DekerLockError: Array 2 "
+
+    def test_errors_are_keyword_only(self):
+        with pytest.raises(TypeError):
+            DekerVSubsetError("written partly", [], (OSError("disk full"),))
+
+    def test_errors_survive_pickle_and_copy(self):
+        error = DekerVSubsetError("written partly", ["OSError: Array 1"], errors=(OSError("disk full"),))
+        for twin in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
+            assert type(twin) is DekerVSubsetError
+            assert str(twin) == str(error)
+            assert [repr(failure) for failure in twin.errors] == ["OSError('disk full')"]
+
+
+class TestDekerLockError:
+    """The lock error stays a plain error; the one of a VArray write holds the lock errors of its Arrays."""
+
+    def test_holds_no_errors_when_none_given(self):
+        error = DekerLockError("held by a writer")
+        assert error.errors == ()
+        assert str(error) == "held by a writer"
+        assert error.args == ("held by a writer",)
+        assert repr(error) == "DekerLockError('held by a writer')"
+
+    def test_holds_the_errors_given_and_keeps_its_text(self):
+        locks = (DekerLockError("held 1"), DekerLockError("held 2"))
+        error = DekerLockError("2 of 2 Arrays were not released in time", errors=locks)
+        assert error.errors is locks
+        assert str(error) == "2 of 2 Arrays were not released in time"
+        assert error.args == ("2 of 2 Arrays were not released in time",)
+
+    def test_errors_are_keyword_only(self):
+        error = DekerLockError("held", (DekerLockError("held 1"),))
+        assert len(error.args) == 2
+        assert error.errors == ()
+
+    def test_errors_survive_pickle_and_copy(self):
+        error = DekerLockError("held", errors=(DekerLockError("held 1"),))
+        for twin in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
+            assert type(twin) is DekerLockError
+            assert str(twin) == "held"
+            assert twin.args == ("held",)
+            assert [str(lock) for lock in twin.errors] == ["held 1"]
 
 
 class TestDekerValidationError:

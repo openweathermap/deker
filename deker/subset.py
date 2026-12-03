@@ -620,8 +620,10 @@ class VSubset(BaseSubset["VArray"]):
         :raises TokenCancelledError: if the write is cancelled before any ``Array`` is started
         :raises DekerInstanceNotExistsError: if an ``Array`` does not exist because the ``VArray`` was deleted
         :raises DekerCollectionNotExistsError: if an ``Array`` found the collection deleted, whatever the others met
-        :raises DekerLockError: if every ``Array`` that failed was not released within the write lock timeout
-        :raises DekerVSubsetError: if one or more ``Arrays`` could not be written for other reasons, or for mixed ones
+        :raises DekerLockError: if every ``Array`` that failed was not released within the write lock timeout; it
+          holds their lock errors
+        :raises DekerVSubsetError: if one or more ``Arrays`` could not be written for other reasons, or for mixed ones;
+          it holds their errors
         """
         check(token)
         processed = self.__array_adapter._process_data(self.__array.dtype, self.__array.shape, data, self.__bounds)
@@ -669,13 +671,15 @@ class VSubset(BaseSubset["VArray"]):
             causes = "; ".join(str(e) for e in exceptions)
             raise DekerLockError(
                 f"{self!s} is written partly: {len(exceptions)} of {len(positions)} Arrays were not released in time, "
-                f"the others are written; repeat the write: {causes}"
+                f"the others are written; repeat the write: {causes}",
+                errors=tuple(exceptions),
             )
         if exceptions:
             raise DekerVSubsetError(
                 f"{self!s} is written partly: {len(exceptions)} of {len(positions)} Arrays failed, "
                 "the others are written",
                 descriptions,
+                errors=tuple(exceptions),
             )
 
     @not_deleted
@@ -690,8 +694,9 @@ class VSubset(BaseSubset["VArray"]):
         The ``Arrays`` the subset covers are written one by one in the executor of the client, each under its own
         write lock; a missing ``Array`` is created. The ``Arrays`` that failed are reported together, the others
         are written. When every failed ``Array`` was not released within the write lock timeout, the error is
-        ``DekerLockError``: nothing is broken, the write can simply be repeated. A write cancelled from outside
-        stops only before any of its ``Arrays`` is started; once one is started, every ``Array`` is written.
+        ``DekerLockError``: nothing is broken, the write can simply be repeated. Both errors hold the errors of the
+        failed ``Arrays`` in ``errors``, in the order of the ``Arrays``. A write cancelled from outside stops only
+        before any of its ``Arrays`` is started; once one is started, every ``Array`` is written.
 
         :param data: new data which shall match subset slicing
         :param timeout: seconds to wait for the lock of each ``Array``; not given - ``write_lock_timeout`` of the
