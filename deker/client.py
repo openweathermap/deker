@@ -24,7 +24,7 @@ import warnings
 from datetime import datetime
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Generator
+from typing import TYPE_CHECKING, Any, Iterator
 
 from deker_tools.data import convert_size_to_human
 from deker_tools.log import set_logger
@@ -604,7 +604,7 @@ class Client(SelfLoggerMixin):
             errors += f"\n\nIntegrity check logged errors in {to_file.absolute()}"
         print(errors)
 
-    def __iter__(self) -> Generator[Collection]:
+    def __iter__(self) -> Iterator[Collection]:
         """Iterate over all collections in the storage."""
         for meta in self.__adapter:
             collection = self.__adapter.create_collection_from_meta(
