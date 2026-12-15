@@ -24,7 +24,7 @@ import warnings
 from datetime import datetime
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Generator, List, Optional, Tuple, Type, Union
+from typing import TYPE_CHECKING, Any, Generator
 
 from deker_tools.data import convert_size_to_human
 from deker_tools.log import set_logger
@@ -129,7 +129,7 @@ class Client(SelfLoggerMixin):
         "__factory",
     )
 
-    __plugins: Dict[str, Type[BaseAdaptersFactory]] = {}
+    __plugins: dict[str, type[BaseAdaptersFactory]] = {}
 
     def _open(self) -> None:
         """Open client.
@@ -185,12 +185,12 @@ class Client(SelfLoggerMixin):
         self,
         uri: str = "",
         *,
-        executor: Optional[ThreadPoolExecutor] = None,
-        workers: Optional[int] = None,
+        executor: ThreadPoolExecutor | None = None,
+        workers: int | None = None,
         write_lock_timeout: int = 60,
         write_lock_check_interval: int = 1,
         loglevel: str = "ERROR",
-        memory_limit: Union[int, str] = 0,
+        memory_limit: int | str = 0,
         skip_collection_create_memory_check: bool = False,
         **kwargs: Any,
     ) -> None:
@@ -234,10 +234,10 @@ class Client(SelfLoggerMixin):
             )
             self.__uri: Uri = Uri.create(self.__config.uri)
             self.__is_closed: bool = True
-            self.__adapter: Optional["BaseCollectionAdapter"] = None
-            self.__factory: Optional["BaseAdaptersFactory"] = None
-            self.__ctx: Optional[CTX] = None
-            self.__executor: Optional[ThreadPoolExecutor] = executor
+            self.__adapter: BaseCollectionAdapter | None = None
+            self.__factory: BaseAdaptersFactory | None = None
+            self.__ctx: CTX | None = None
+            self.__executor: ThreadPoolExecutor | None = executor
             self.kwargs = kwargs
             self._open()
         except Exception as e:
@@ -296,7 +296,7 @@ class Client(SelfLoggerMixin):
 
         :param collection_name: Name of a ``Collection``. If not passed, the whole storage will be counted.
         """
-        paths: List[Tuple[Path, str]] = []
+        paths: list[tuple[Path, str]] = []
         if collection_name:
             collection = self.get_collection(collection_name)
             if not collection:
@@ -358,9 +358,9 @@ class Client(SelfLoggerMixin):
     def create_collection(
         self,
         name: str,
-        schema: Union[ArraySchema, VArraySchema],  # type: ignore[arg-type]
-        collection_options: Optional[BaseCollectionOptions] = None,
-        storage_adapter_type: Optional[str] = None,
+        schema: ArraySchema | VArraySchema,  # type: ignore[arg-type]
+        collection_options: BaseCollectionOptions | None = None,
+        storage_adapter_type: str | None = None,
     ) -> Collection:
         """Create a new ``Collection`` in the database.
 
@@ -393,7 +393,7 @@ class Client(SelfLoggerMixin):
     def get_collection(
         self,
         name: str,
-    ) -> Optional[Collection]:
+    ) -> Collection | None:
         """Get ``Collection`` from database by its name.
 
         :param name: Name of a ``Collection``
@@ -460,7 +460,7 @@ class Client(SelfLoggerMixin):
 
     @staticmethod
     def _iter_collection_locks(
-        path: Path, collection_name: str, lock_type: Union[LocksTypes, None] = None
+        path: Path, collection_name: str, lock_type: LocksTypes | None = None
     ) -> list[ArrayLockMeta]:
         """Return collection ``Arrays'`` lockfiles.
 
@@ -497,16 +497,16 @@ class Client(SelfLoggerMixin):
     # TODO: decide on private/public method
     def _get_locks(
         self,
-        collection_name: Union[str, None] = None,
-        lock_type: Union[LocksTypes, None] = None,
-    ) -> list[Union[CollectionLockMeta, ArrayLockMeta]]:
+        collection_name: str | None = None,
+        lock_type: LocksTypes | None = None,
+    ) -> list[CollectionLockMeta | ArrayLockMeta]:
         """Return lockfiles of ``Collections`` and ``Arrays``.
 
         :param collection_name: Name of a ``Collection``
           If passed - gets locks only from passed ``Collection``, else checks every collection in the storage
         :param lock_type: ``LocksTypes`` enum attribute, leave empty to get every lockfile
         """
-        locks: list[Union[CollectionLockMeta, ArrayLockMeta]] = []
+        locks: list[CollectionLockMeta | ArrayLockMeta] = []
         if collection_name:
             collection = self.get_collection(collection_name)
             if not collection:
@@ -535,7 +535,7 @@ class Client(SelfLoggerMixin):
                 locks.extend(self._iter_collection_locks(directory, directory.name, lock_type))
         return locks
 
-    def clear_locks(self, collection_name: Union[str, None] = None) -> None:
+    def clear_locks(self, collection_name: str | None = None) -> None:
         """Clear the readlocks of Arrays and/or VArrays.
 
         :param collection_name: Name of a ``Collection``.
@@ -565,8 +565,8 @@ class Client(SelfLoggerMixin):
         self,
         level: int = 1,
         stop_on_error: bool = True,
-        to_file: Union[bool, Path, str] = False,
-        collection: Union[str, None] = None,
+        to_file: bool | Path | str = False,
+        collection: str | None = None,
     ) -> None:
         """Run storage integrity check at one of 4 levels.
 
@@ -604,7 +604,7 @@ class Client(SelfLoggerMixin):
             errors += f"\n\nIntegrity check logged errors in {to_file.absolute()}"
         print(errors)
 
-    def __iter__(self) -> Generator[Collection, None, None]:
+    def __iter__(self) -> Generator[Collection]:
         """Iterate over all collections in the storage."""
         for meta in self.__adapter:
             collection = self.__adapter.create_collection_from_meta(

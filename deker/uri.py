@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from collections import OrderedDict, namedtuple
 from pathlib import Path
-from typing import List, Optional, Tuple, Union
 from urllib.parse import ParseResult, _NetlocResultMixinStr, parse_qs, quote, urlparse
 
 from deker_tools.path import is_path_valid
@@ -57,7 +56,7 @@ class Uri(ParseResultWithServers, _NetlocResultMixinStr):
         return url
 
     @classmethod
-    def __get_servers_and_netloc(cls, netloc: str, scheme: str) -> Tuple[str, Optional[List[str]]]:
+    def __get_servers_and_netloc(cls, netloc: str, scheme: str) -> tuple[str, list[str] | None]:
         """Parse list of servers.
 
         :param netloc: Netloc object
@@ -144,7 +143,7 @@ class Uri(ParseResultWithServers, _NetlocResultMixinStr):
         cls.validate(uri)
         return cls.__parse(uri)
 
-    def __truediv__(self, other: Union[str, Path]) -> Uri:
+    def __truediv__(self, other: str | Path) -> Uri:
         """Join uri to Path or string.
 
         :param other: Path or string to join

@@ -2,7 +2,6 @@ import pytest
 
 from deker.config import DekerConfig
 
-
 uri: str
 workers: int
 write_lock_timeout: int

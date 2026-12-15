@@ -13,7 +13,6 @@ from deker.errors import DekerInstanceNotExistsError, DekerMemoryError, DekerVal
 from deker.tools import check_memory, convert_human_memory_to_bytes
 from deker.tools.time import convert_datetime_attrs_to_iso, convert_iso_attrs_to_datetime
 
-
 if TYPE_CHECKING:
     from deker.arrays import Array, VArray
 

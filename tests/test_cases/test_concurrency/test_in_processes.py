@@ -5,6 +5,7 @@ The tests in this file cover scenarios where multiple processes are attempting t
 on Array, VArray and Collection objects concurrently, and it verifies that the locking mechanisms work
 correctly.
 """
+
 import os
 import traceback
 
@@ -35,7 +36,6 @@ from deker.locks import (
 )
 from deker.schemas import ArraySchema, DimensionSchema, VArraySchema
 from deker.types import LocksExtensions, Numeric
-
 
 UPDATED_CUSTOM_ATTR = 20
 cores = cpu_count() // 2
