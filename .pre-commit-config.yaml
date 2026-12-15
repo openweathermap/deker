@@ -93,6 +93,7 @@ repos:
         files: ^deker/
         always_run: false
         args: [ deker ]
+        pass_filenames: false
         verbose: true
         additional_dependencies:
           - Flake8-pyproject

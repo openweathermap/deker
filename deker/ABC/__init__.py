@@ -14,7 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# nopycln: file
 from .base_adapters import BaseCollectionAdapter, BaseStorageAdapter, IArrayAdapter
 from .base_array import BaseArray
 from .base_collection import BaseCollectionOptions
