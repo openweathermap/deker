@@ -29,7 +29,7 @@ _handler.setFormatter(fmter)
 _logger.addHandler(_handler)
 
 
-class SelfLoggerMixin(object):
+class SelfLoggerMixin:
     """Mixin with a logger object with a possibility to log its actions."""
 
     __logger: Optional[logging.Logger] = None

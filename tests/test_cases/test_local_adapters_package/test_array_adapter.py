@@ -323,7 +323,7 @@ class TestArrayAdapter:
         :param array_with_attributes: Array which contains some primary attributes
         """
         main_tree, rest = array_with_attributes.id.split("-", 1)
-        main_tree = os.path.sep.join((s for s in main_tree))
+        main_tree = os.path.sep.join(s for s in main_tree)
         main_path = (
             array_with_attributes._adapter.collection_path
             / array_with_attributes._adapter.data_dir

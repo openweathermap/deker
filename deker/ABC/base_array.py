@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from deker.collection import Collection
 
 
-class _FancySlicer(object):
+class _FancySlicer:
     """Converter of datetimes, floats and strings into index integers."""
 
     @staticmethod

@@ -154,3 +154,6 @@ tmp/
 build
 .ruff_cache/
 dist/
+
+# asdf
+.tool-versions

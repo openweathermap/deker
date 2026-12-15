@@ -14,7 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# nopycln: file
 from .array import (
     calculate_total_cells_in_array,
     check_memory,

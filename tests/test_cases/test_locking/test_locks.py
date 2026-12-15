@@ -65,9 +65,9 @@ class TestReadArrayLock:
                 pass
 
         with pytest.raises(TypeError):
-            mock = Mock()
-            lock = ReadArrayLock(mock.mock())
-            lock.instance = mock
+            instance = Mock()
+            lock = ReadArrayLock(instance.mock())
+            lock.instance = instance
             lock.check_type()
 
     def test_read_array_lock_path(
@@ -161,9 +161,9 @@ class TestWriteArrayLock:
                 pass
 
         with pytest.raises(TypeError):
-            mock = Mock()
-            lock = WriteArrayLock(mock.mock())
-            lock.instance = mock
+            instance = Mock()
+            lock = WriteArrayLock(instance.mock())
+            lock.instance = instance
             lock.check_type()
 
     def test_write_array_lock_lock_path(

@@ -20,7 +20,6 @@ from deker.config import DekerConfig
 from deker.ctx import CTX
 from deker.uri import Uri
 
-
 logging.basicConfig(level="ERROR")
 
 pytest_plugins = [

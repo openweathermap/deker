@@ -499,7 +499,9 @@ class TestVArraySubset:
         )
         coll = client.create_collection(name="3dim", schema=array_schema)
         varray = coll.create()
-        data = np.arange(6 * 6 * 6).astype(np.int8).reshape((6, 6, 6))  # wraps past 127 like numpy 1 did
+        data = (
+            np.arange(6 * 6 * 6).astype(np.int8).reshape((6, 6, 6))
+        )  # wraps past 127 like numpy 1 did
         varray[:].update(data)
 
         # Check full

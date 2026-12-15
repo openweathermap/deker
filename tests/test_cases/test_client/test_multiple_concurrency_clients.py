@@ -17,7 +17,6 @@ from deker.errors import DekerCollectionAlreadyExistsError, DekerLockError
 from deker.locks import Flock
 from deker.schemas import ArraySchema
 
-
 cores = multiprocessing.cpu_count() // 2
 WORKERS = cores if cores > 2 else 2
 
@@ -84,7 +83,7 @@ class TestMultipleClients:
         assert colls
         assert len(colls) == coros
         assert all(isinstance(c, str) for c in colls)
-        assert set([arg[2] for arg in args]) == set(colls)
+        assert {arg[2] for arg in args} == set(colls)
 
     def test_multiple_clients_can_not_create_same_collection(
         self, root_path, array_schema: ArraySchema, client: Client

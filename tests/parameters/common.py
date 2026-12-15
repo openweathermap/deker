@@ -3,7 +3,6 @@ import random
 from string import ascii_letters, digits, punctuation
 from typing import Union
 
-
 INTEG = random.randint(1, 25)
 
 
@@ -12,7 +11,7 @@ def random_string() -> str:
     strings = (
         (digits + ascii_letters + punctuation).replace("/", "").replace("\\", "").replace("$", "")
     )
-    return "".join((random.choice(strings) for _ in range(random.randint(5, 20))))
+    return "".join(random.choice(strings) for _ in range(random.randint(5, 20)))
 
 
 def _random_positive_int() -> int:

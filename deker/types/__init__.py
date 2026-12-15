@@ -14,7 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# nopycln: file
 from deker.types.private.classes import *
 from deker.types.private.enums import *
 from deker.types.private.typings import *
