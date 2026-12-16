@@ -7,6 +7,7 @@ from threading import get_native_id
 from time import sleep
 from uuid import UUID, uuid4
 
+import numpy as np
 import pytest
 
 from deker_local_adapters import LocalArrayAdapter
@@ -16,7 +17,13 @@ from deker.arrays import Array, VArray
 from deker.client import Client
 from deker.collection import Collection
 from deker.errors import DekerLockError, DekerMemoryError
-from deker.locks import Flock, ReadArrayLock, WriteArrayLock, WriteVarrayLock
+from deker.locks import (
+    Flock,
+    ReadArrayLock,
+    WriteArrayLock,
+    WriteVarrayLock,
+    _check_write_locks,
+)
 from deker.schemas import ArraySchema, DimensionSchema
 from deker.tools import get_main_path
 from deker.types import LocksExtensions
@@ -45,6 +52,408 @@ def make_read_lock(filepath: str, array_id: UUID, file_created: Event, error_rai
         error_raised.wait()
 
     lock.unlink()
+
+
+# Process IDs for the names of VArray write lock files that belong to other processes
+FOREIGN_PIDS = [
+    pytest.param("1{pid}", id="own PID with a digit in front"),
+    pytest.param("9{pid}", id="own PID with another digit in front"),
+    pytest.param("{pid}{pid}", id="own PID twice"),
+    pytest.param("10{pid}", id="own PID with two digits in front"),
+    pytest.param("{pid}0", id="own PID with a digit behind"),
+    pytest.param("0", id="PID that has nothing in common"),
+]
+
+
+# Process IDs: the current one and another one, which holds a VArray write lock
+OTHER_PIDS = [
+    pytest.param(1, 11, id="own 1, other 11"),
+    pytest.param(1, 21, id="own 1, other 21"),
+    pytest.param(1, 101, id="own 1, other 101"),
+    pytest.param(7, 17, id="own 7, other 17"),
+    pytest.param(12, 112, id="own 12, other 112"),
+    pytest.param(123, 4123, id="own 123, other 4123"),
+    pytest.param(123, 123123, id="own 123, other 123123"),
+    pytest.param(123, 23, id="own 123, other 23"),
+    pytest.param(123, 3, id="own 123, other 3"),
+    pytest.param(123, 12, id="own 123, other 12"),
+    pytest.param(123, 1230, id="own 123, other 1230"),
+    pytest.param(123, 1234, id="own 123, other 1234"),
+    pytest.param(123, 321, id="own 123, other 321"),
+]
+
+# Process IDs of different length for the current process
+OWN_PIDS = [1, 7, 12, 123, 4194304]
+
+
+def varray_lock_name(array_id: str, pid: str) -> str:
+    """Returns the name of the file that marks an Array as locked by a VArray write of a process.
+
+    :param array_id: ID of the Array
+    :param pid: ID of the process that holds the lock; ``{pid}`` in it stands for the current process ID
+    """
+    return f"{array_id}.hdf5:{pid.format(pid=os.getpid())}{LocksExtensions.varray_lock.value}"
+
+
+def array_dir(array: Array) -> Path:
+    """Returns the directory with the data file of the Array.
+
+    :param array: Array object
+    """
+    adapter = array._adapter
+    return get_main_path(array.id, adapter.collection_path / adapter.data_dir)
+
+
+def first_array(varray: VArray) -> Array:
+    """Returns one of the Arrays that keep the data of the VArray.
+
+    :param varray: VArray with data
+    """
+    return next(iter(varray._VArray__collection.arrays))
+
+
+def varray_lock_files(varray: VArray) -> list[Path]:
+    """Returns all the VArray write lock files in the collection of the VArray.
+
+    :param varray: VArray object
+    """
+    pattern = f"*{LocksExtensions.varray_lock.value}"
+    return sorted(varray._VArray__collection.path.rglob(pattern))
+
+
+@pytest.fixture()
+def short_wait_for_unlock(mocker: MockerFixture, inserted_varray: VArray) -> None:
+    """Makes a VArray write wait for the release of a lock for a split second instead of a minute.
+
+    :param mocker: mocker fixture
+    :param inserted_varray: VArray with data
+    """
+    config = inserted_varray._VArray__array_adapter.ctx.config
+    mocker.patch.object(config, "write_lock_timeout", 0.05)
+    mocker.patch.object(config, "write_lock_check_interval", 0.01)
+
+
+class TestCheckWriteLocks:
+    """Class for testing the search of VArray write lock files next to an Array."""
+
+    @pytest.mark.parametrize(
+        "other_files",
+        [
+            pytest.param([], id="empty directory"),
+            pytest.param(["{id}.hdf5"], id="data file"),
+            pytest.param(
+                ["{id}:{uuid}:{pid}:1{array_read_lock}"], id="read lock of the current process"
+            ),
+            pytest.param(
+                ["{id}:{uuid}:1{pid}:1{array_read_lock}"], id="read lock of another process"
+            ),
+            pytest.param(
+                [
+                    "{id}.hdf5",
+                    "{id}:{uuid}:{pid}:1{array_read_lock}",
+                    "{id}:{uuid}:7:2{array_read_lock}",
+                ],
+                id="data file and read locks",
+            ),
+        ],
+    )
+    def test_check_write_locks_finds_nothing(self, tmp_path: Path, other_files: list):
+        """Tests that files other than VArray write lock files are not taken for a lock.
+
+        :param tmp_path: temporary directory of the test
+        :param other_files: templates of the names of the files in the directory
+        """
+        array_id = str(uuid4())
+        for name in other_files:
+            name = name.format(
+                id=array_id,
+                uuid=uuid4(),
+                pid=os.getpid(),
+                array_read_lock=LocksExtensions.array_read_lock.value,
+            )
+            (tmp_path / name).touch()
+
+        assert _check_write_locks(tmp_path, array_id) is False
+
+    def test_check_write_locks_finds_own_lock(self, tmp_path: Path):
+        """Tests that the lock file of the current process is found as own.
+
+        :param tmp_path: temporary directory of the test
+        """
+        array_id = str(uuid4())
+        (tmp_path / f"{array_id}.hdf5").touch()
+        (tmp_path / varray_lock_name(array_id, "{pid}")).touch()
+
+        assert _check_write_locks(tmp_path, array_id) is True
+
+    @pytest.mark.parametrize("pid", FOREIGN_PIDS)
+    def test_check_write_locks_refuses_foreign_lock(self, tmp_path: Path, pid: str):
+        """Tests that the lock file of another process is refused, whatever its PID ends with.
+
+        :param tmp_path: temporary directory of the test
+        :param pid: ID of the process that holds the lock
+        """
+        array_id = str(uuid4())
+        lock_name = varray_lock_name(array_id, pid)
+        (tmp_path / lock_name).touch()
+
+        with pytest.raises(
+            DekerLockError, match=re.escape(f"Array {array_id} is locked with {lock_name}")
+        ):
+            _check_write_locks(tmp_path, array_id)
+
+    @pytest.mark.parametrize("own_pid", OWN_PIDS)
+    def test_check_write_locks_finds_lock_of_same_pid(
+        self, tmp_path: Path, mocker: MockerFixture, own_pid: int
+    ):
+        """Tests that a lock file is found as own when its PID is exactly the current process ID.
+
+        :param tmp_path: temporary directory of the test
+        :param mocker: mocker fixture
+        :param own_pid: ID of the current process
+        """
+        mocker.patch.object(os, "getpid", return_value=own_pid)
+        array_id = str(uuid4())
+        (tmp_path / varray_lock_name(array_id, str(own_pid))).touch()
+
+        assert _check_write_locks(tmp_path, array_id) is True
+
+    @pytest.mark.parametrize(("own_pid", "other_pid"), OTHER_PIDS)
+    def test_check_write_locks_refuses_lock_of_other_pid(
+        self, tmp_path: Path, mocker: MockerFixture, own_pid: int, other_pid: int
+    ):
+        """Tests that a lock file is refused when its PID only resembles the current process ID.
+
+        :param tmp_path: temporary directory of the test
+        :param mocker: mocker fixture
+        :param own_pid: ID of the current process
+        :param other_pid: ID of the process that holds the lock
+        """
+        mocker.patch.object(os, "getpid", return_value=own_pid)
+        array_id = str(uuid4())
+        lock_name = varray_lock_name(array_id, str(other_pid))
+        (tmp_path / lock_name).touch()
+
+        with pytest.raises(
+            DekerLockError, match=re.escape(f"Array {array_id} is locked with {lock_name}")
+        ):
+            _check_write_locks(tmp_path, array_id)
+
+    @pytest.mark.parametrize("pid", FOREIGN_PIDS)
+    @pytest.mark.parametrize(
+        "own_lock_goes_first",
+        [
+            pytest.param(True, id="own lock file is met first"),
+            pytest.param(False, id="foreign lock file is met first"),
+        ],
+    )
+    def test_check_write_locks_refuses_foreign_lock_next_to_own(
+        self, tmp_path: Path, mocker: MockerFixture, own_lock_goes_first: bool, pid: str
+    ):
+        """Tests that the lock file of another process is refused even if the current process has its own one.
+
+        The order in which the directory gives its files away shall not change the result.
+
+        :param tmp_path: temporary directory of the test
+        :param mocker: mocker fixture
+        :param own_lock_goes_first: the order of the lock files in the directory
+        :param pid: ID of the process that holds the foreign lock
+        """
+        array_id = str(uuid4())
+        own_lock = tmp_path / varray_lock_name(array_id, "{pid}")
+        foreign_lock = tmp_path / varray_lock_name(array_id, pid)
+        own_lock.touch()
+        foreign_lock.touch()
+        files = [own_lock, foreign_lock] if own_lock_goes_first else [foreign_lock, own_lock]
+        mocker.patch.object(Path, "iterdir", return_value=files)
+
+        with pytest.raises(
+            DekerLockError, match=re.escape(f"Array {array_id} is locked with {foreign_lock.name}")
+        ):
+            _check_write_locks(tmp_path, array_id)
+
+    def test_array_is_read_under_own_varray_lock(self, inserted_array: Array):
+        """Tests that an Array is read while the current process holds its VArray write lock.
+
+        :param inserted_array: Array with data
+        """
+        expected = inserted_array[:].read()
+        lock = array_dir(inserted_array) / varray_lock_name(inserted_array.id, "{pid}")
+        lock.touch()
+        try:
+            assert (inserted_array[:].read() == expected).all()
+        finally:
+            lock.unlink()
+
+    def test_array_is_updated_under_own_varray_lock(self, inserted_array: Array):
+        """Tests that an Array is updated while the current process holds its VArray write lock.
+
+        :param inserted_array: Array with data
+        """
+        expected = inserted_array[:].read() + 1
+        lock = array_dir(inserted_array) / varray_lock_name(inserted_array.id, "{pid}")
+        lock.touch()
+        try:
+            inserted_array[:].update(expected)
+        finally:
+            lock.unlink()
+
+        assert (inserted_array[:].read() == expected).all()
+
+    def test_array_is_cleared_under_own_varray_lock(self, inserted_array: Array):
+        """Tests that an Array is cleared while the current process holds its VArray write lock.
+
+        :param inserted_array: Array with data
+        """
+        lock = array_dir(inserted_array) / varray_lock_name(inserted_array.id, "{pid}")
+        lock.touch()
+        try:
+            inserted_array[:].clear()
+        finally:
+            lock.unlink()
+
+        assert np.isnan(inserted_array[:].read()).all()
+
+    @pytest.mark.parametrize("pid", FOREIGN_PIDS)
+    def test_array_is_not_read_under_foreign_varray_lock(self, inserted_array: Array, pid: str):
+        """Tests that an Array is not read while another process holds its VArray write lock.
+
+        :param inserted_array: Array with data
+        :param pid: ID of the process that holds the lock
+        """
+        lock = array_dir(inserted_array) / varray_lock_name(inserted_array.id, pid)
+        lock.touch()
+        try:
+            with pytest.raises(DekerLockError, match=re.escape(lock.name)):
+                inserted_array[:].read()
+        finally:
+            lock.unlink()
+
+    @pytest.mark.parametrize("pid", FOREIGN_PIDS)
+    def test_array_is_not_updated_under_foreign_varray_lock(self, inserted_array: Array, pid: str):
+        """Tests that an Array is not updated while another process holds its VArray write lock.
+
+        :param inserted_array: Array with data
+        :param pid: ID of the process that holds the lock
+        """
+        expected = inserted_array[:].read()
+        lock = array_dir(inserted_array) / varray_lock_name(inserted_array.id, pid)
+        lock.touch()
+        try:
+            with pytest.raises(DekerLockError, match=re.escape(lock.name)):
+                inserted_array[:].update(expected + 1)
+        finally:
+            lock.unlink()
+
+        assert (inserted_array[:].read() == expected).all()
+
+    @pytest.mark.parametrize("pid", FOREIGN_PIDS)
+    def test_array_is_not_cleared_under_foreign_varray_lock(self, inserted_array: Array, pid: str):
+        """Tests that an Array is not cleared while another process holds its VArray write lock.
+
+        :param inserted_array: Array with data
+        :param pid: ID of the process that holds the lock
+        """
+        expected = inserted_array[:].read()
+        lock = array_dir(inserted_array) / varray_lock_name(inserted_array.id, pid)
+        lock.touch()
+        try:
+            with pytest.raises(DekerLockError, match=re.escape(lock.name)):
+                inserted_array[:].clear()
+        finally:
+            lock.unlink()
+
+        assert (inserted_array[:].read() == expected).all()
+
+    @pytest.mark.parametrize("pid", FOREIGN_PIDS)
+    def test_vsubset_is_not_read_under_foreign_varray_lock(self, inserted_varray: VArray, pid: str):
+        """Tests that a VSubset is not read while another process holds the VArray write lock of its Array.
+
+        :param inserted_varray: VArray with data
+        :param pid: ID of the process that holds the lock
+        """
+        array = first_array(inserted_varray)
+        lock = array_dir(array) / varray_lock_name(array.id, pid)
+        lock.touch()
+        try:
+            with pytest.raises(DekerLockError, match=re.escape(lock.name)):
+                inserted_varray[:].read()
+        finally:
+            lock.unlink()
+
+    @pytest.mark.parametrize("pid", FOREIGN_PIDS)
+    def test_vsubset_is_not_updated_under_foreign_varray_lock(
+        self, inserted_varray: VArray, short_wait_for_unlock: None, pid: str
+    ):
+        """Tests that a VSubset is not updated while another process holds the VArray write lock of its Array.
+
+        No Array is changed, the foreign lock file stays and no lock file of the current process is left.
+
+        :param inserted_varray: VArray with data
+        :param short_wait_for_unlock: makes the write wait for the release of a lock for a split second
+        :param pid: ID of the process that holds the lock
+        """
+        expected = inserted_varray[:].read()
+        array = first_array(inserted_varray)
+        lock = array_dir(array) / varray_lock_name(array.id, pid)
+        lock.touch()
+        try:
+            with pytest.raises(DekerLockError):
+                inserted_varray[:].update(expected + 1)
+            assert varray_lock_files(inserted_varray) == [lock]
+        finally:
+            lock.unlink()
+
+        assert (inserted_varray[:].read() == expected).all()
+
+    @pytest.mark.parametrize("pid", FOREIGN_PIDS)
+    def test_vsubset_is_not_cleared_under_foreign_varray_lock(
+        self, inserted_varray: VArray, short_wait_for_unlock: None, pid: str
+    ):
+        """Tests that a VSubset is not cleared while another process holds the VArray write lock of its Array.
+
+        No Array is changed, the foreign lock file stays and no lock file of the current process is left.
+
+        :param inserted_varray: VArray with data
+        :param short_wait_for_unlock: makes the write wait for the release of a lock for a split second
+        :param pid: ID of the process that holds the lock
+        """
+        expected = inserted_varray[:].read()
+        array = first_array(inserted_varray)
+        lock = array_dir(array) / varray_lock_name(array.id, pid)
+        lock.touch()
+        try:
+            with pytest.raises(DekerLockError):
+                inserted_varray[:].clear()
+            assert varray_lock_files(inserted_varray) == [lock]
+        finally:
+            lock.unlink()
+
+        assert (inserted_varray[:].read() == expected).all()
+
+    def test_varray_write_lock_file_name(
+        self, inserted_varray: VArray, write_varray_lock: WriteVarrayLock
+    ):
+        """Tests the name of the lock file a VArray write puts next to an Array and that release removes it.
+
+        :param inserted_varray: VArray with data
+        :param write_varray_lock: lock of a write into the whole VArray
+        """
+        array = first_array(inserted_varray)
+        data_file = array_dir(array) / f"{array.id}.hdf5"
+        lock_file = array_dir(array) / varray_lock_name(array.id, "{pid}")
+
+        flock = write_varray_lock.check_locks_for_array_and_set_flock(data_file)
+        write_varray_lock.locks = [(flock, data_file)]
+        try:
+            assert lock_file.exists()
+            assert [
+                f.name for f in array_dir(array).iterdir() if f.name.endswith(".varraylock")
+            ] == [lock_file.name]
+        finally:
+            write_varray_lock.release()
+
+        assert not lock_file.exists()
 
 
 class TestReadArrayLock:
