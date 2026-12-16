@@ -20,9 +20,10 @@ import datetime
 import logging
 
 from abc import ABC, abstractmethod
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Generator, List, Optional, Tuple, Type, Union, get_args
+from typing import TYPE_CHECKING, Any, Optional, Union, get_args
 
 import numpy as np
 
@@ -62,13 +63,11 @@ class BaseStorageAdapter(ABC):
     """
 
     file_ext: str
-    storage_options: Type["BaseCollectionOptions"]
+    storage_options: type["BaseCollectionOptions"]
 
     @classmethod
     @abstractmethod
-    def create(
-        cls, path: Path, array_shape: Tuple[int, ...], metadata: Union[str, bytes, dict]
-    ) -> None:
+    def create(cls, path: Path, array_shape: tuple[int, ...], metadata: str | bytes | dict) -> None:
         """Create a new hdf5 file with metadata.
 
         :param path: path to hdf5 file
@@ -82,10 +81,10 @@ class BaseStorageAdapter(ABC):
     def read_data(
         cls,
         path: Path,
-        array_shape: Tuple[int, EllipsisType],  # type: ignore
+        array_shape: tuple[int, EllipsisType],  # type: ignore
         bounds: Slice,
         fill_value: Numeric,
-        dtype: Type[Numeric],
+        dtype: type[Numeric],
     ) -> ndarray:
         """Read array data from hdf5 file.
 
@@ -113,7 +112,7 @@ class BaseStorageAdapter(ABC):
         path: Path,
         bounds: Slice,
         data: Any,
-        dtype: Type[Numeric],
+        dtype: type[Numeric],
         shape: tuple,
         fill_value: Numeric,
         collection_options: Optional["BaseCollectionOptions"],
@@ -143,7 +142,7 @@ class BaseStorageAdapter(ABC):
     @classmethod
     @abstractmethod
     def clear_data(
-        cls, path: Path, array_shape: Tuple[int, ...], bounds: Slice, fill_value: Numeric
+        cls, path: Path, array_shape: tuple[int, ...], bounds: Slice, fill_value: Numeric
     ) -> bool:
         """Clear array data in hdf5 file.
 
@@ -268,7 +267,7 @@ class BaseCollectionAdapter(SelfLoggerMixin, ABC):
             raise DekerMetaDataError(f'Collection "{name}" metadata is invalid/corrupted: {e}')
 
     @staticmethod
-    def get_storage_adapter(storage_adapter: Optional[str] = None) -> Type[BaseStorageAdapter]:
+    def get_storage_adapter(storage_adapter: str | None = None) -> type[BaseStorageAdapter]:
         """Get storage adapter type.
 
         :param storage_adapter: Storage adapter name
@@ -291,7 +290,7 @@ class IArrayAdapter(ABC):
         collection_path: Union["Uri", Path],
         ctx: CTX,
         executor: ThreadPoolExecutor,
-        storage_adapter: Type[BaseStorageAdapter],
+        storage_adapter: type[BaseStorageAdapter],
     ) -> None:
         self.collection_path = collection_path
         self.ctx = ctx
@@ -301,11 +300,11 @@ class IArrayAdapter(ABC):
 
     @staticmethod
     def _process_data(
-        array_dtype: Type[Numeric],
+        array_dtype: type[Numeric],
         array_shape: tuple,
         data: Data,
-        bounds: Optional[Slice] = None,
-    ) -> Union[ndarray, Numeric]:
+        bounds: Slice | None = None,
+    ) -> ndarray | Numeric:
         """Validate data over array dtype and bounds.
 
         :param array_dtype: array dtype
@@ -385,7 +384,7 @@ class IArrayAdapter(ABC):
         pass
 
     @abstractmethod
-    def read_data(self, array: "BaseArray", bounds: Slice) -> Union[Numeric, ndarray]:
+    def read_data(self, array: "BaseArray", bounds: Slice) -> Numeric | ndarray:
         """Read data from a section of array.
 
         :param array: Array or VArray
@@ -427,7 +426,7 @@ class IArrayAdapter(ABC):
         collection: "Collection",
         array_adapter: "BaseArrayAdapter",
         varray_adapter: Optional["BaseVArrayAdapter"],
-    ) -> List[Union["Array", "VArray"]]:
+    ) -> list[Union["Array", "VArray"]]:
         """Filter arrays.
 
         :param filters:  dict with filtering criteria
@@ -482,7 +481,7 @@ class IArrayAdapter(ABC):
         collection: "Collection",
         array_adapter: "BaseArrayAdapter",
         varray_adapter: Optional["BaseVArrayAdapter"],
-    ) -> Optional[Union["Array", "VArray"]]:
+    ) -> Union["Array", "VArray"] | None:
         """Find Array or VArray  by id.
 
         :param id_: Array id
@@ -500,7 +499,7 @@ class IArrayAdapter(ABC):
         collection: "Collection",
         array_adapter: "BaseArrayAdapter",
         varray_adapter: Optional["BaseVArrayAdapter"],
-    ) -> Optional[Union["Array", "VArray"]]:
+    ) -> Union["Array", "VArray"] | None:
         """Find Array or VArray by given primary attributes.
 
         :param primary_attributes: key attributes

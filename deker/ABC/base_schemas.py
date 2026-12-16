@@ -18,8 +18,6 @@
 
 import datetime
 
-from typing import List, Optional, Tuple, Type, Union
-
 import numpy as np
 
 from attr import dataclass
@@ -59,7 +57,7 @@ class BaseSchema:
 class BaseAttributeSchema(BaseSchema):
     """Base schema of attribute."""
 
-    dtype: Type[Union[int, float, complex, str, tuple, datetime.datetime]]
+    dtype: type[int | float | complex | str | tuple | datetime.datetime]
     primary: bool
 
 
@@ -87,19 +85,19 @@ class BaseDimensionSchema(BaseSchema):
 class BaseArraysSchema:
     """Base class for schema."""
 
-    dtype: Type[Numeric]
-    fill_value: Union[Numeric, type(np.nan), None]  # type: ignore[valid-type]
-    dimensions: Union[List[BaseDimensionSchema], Tuple[BaseDimensionSchema, ...]]
-    attributes: Union[List[BaseAttributeSchema], Tuple[BaseAttributeSchema, ...], None]
+    dtype: type[Numeric]
+    fill_value: Numeric | type(np.nan) | None  # type: ignore[valid-type]
+    dimensions: list[BaseDimensionSchema] | tuple[BaseDimensionSchema, ...]
+    attributes: list[BaseAttributeSchema] | tuple[BaseAttributeSchema, ...] | None
 
     @property
-    def primary_attributes(self) -> Optional[Tuple[BaseAttributeSchema, ...]]:
+    def primary_attributes(self) -> tuple[BaseAttributeSchema, ...] | None:
         """Return only primary attributes."""
         attrs = tuple(attr for attr in self.attributes if attr.primary)
         return attrs if attrs else None
 
     @property
-    def custom_attributes(self) -> Optional[Tuple[BaseAttributeSchema, ...]]:
+    def custom_attributes(self) -> tuple[BaseAttributeSchema, ...] | None:
         """Return only custom attributes."""
         attrs = tuple(attr for attr in self.attributes if not attr.primary)
         return attrs if attrs else None
@@ -148,18 +146,18 @@ class BaseArraysSchema:
                 f"Invalid `fill_value` value for dtype {type(self.dtype)}: {e}"
             )
 
-        self.__shape: Tuple[int, ...] = tuple(dim.size for dim in self.dimensions)
-        self.__named_shape: Tuple[Tuple[str, int], ...] = tuple(
+        self.__shape: tuple[int, ...] = tuple(dim.size for dim in self.dimensions)
+        self.__named_shape: tuple[tuple[str, int], ...] = tuple(
             (dim.name, dim.size) for dim in self.dimensions
         )
 
     @property
-    def shape(self) -> Tuple[int, ...]:
+    def shape(self) -> tuple[int, ...]:
         """Get array shape."""
         return self.__shape
 
     @property
-    def named_shape(self) -> Tuple[Tuple[str, int], ...]:
+    def named_shape(self) -> tuple[tuple[str, int], ...]:
         """Get array shape mapping."""
         return self.__named_shape
 

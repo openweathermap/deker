@@ -17,7 +17,7 @@ import re
 
 from collections import OrderedDict
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple, Type, Union
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 def serialize_attribute_value(
     val: Any,
-) -> Union[Tuple[str, int, float, tuple], str, int, float, tuple]:
+) -> tuple[str, int, float, tuple] | str | int | float | tuple:
     """Serialize attribute value.
 
     :param val: complex number
@@ -52,7 +52,7 @@ def serialize_attribute_value(
     return val
 
 
-def serialize_attribute_nested_tuples(value: Union[tuple, list]) -> Tuple[Any, ...]:
+def serialize_attribute_nested_tuples(value: tuple | list) -> tuple[Any, ...]:
     """Serialize attribute nested tuples and their elements.
 
     :param value: tuple instance
@@ -67,7 +67,7 @@ def serialize_attribute_nested_tuples(value: Union[tuple, list]) -> Tuple[Any, .
     return tuple(serialized)
 
 
-def deserialize_attribute_value(val: Any, dtype: Type, from_tuple: bool) -> Any:
+def deserialize_attribute_value(val: Any, dtype: type, from_tuple: bool) -> Any:
     """Deserialize attribute value.
 
     :param val: attribute value
@@ -103,7 +103,7 @@ def deserialize_attribute_value(val: Any, dtype: Type, from_tuple: bool) -> Any:
     return val
 
 
-def deserialize_attribute_nested_tuples(value: Tuple[Any, ...]) -> Tuple[Any, ...]:
+def deserialize_attribute_nested_tuples(value: tuple[Any, ...]) -> tuple[Any, ...]:
     """Deserialize attribute nested tuples and their elements.
 
     :param value: attribute tuple value
@@ -119,10 +119,10 @@ def deserialize_attribute_nested_tuples(value: Tuple[Any, ...]) -> Tuple[Any, ..
 
 
 def make_ordered_dict(
-    primary_attributes: Optional[dict],
-    custom_attributes: Optional[dict],
-    attrs_schema: Union[List["AttributeSchema"], Tuple["AttributeSchema", ...]],
-) -> Tuple[OrderedDict, OrderedDict]:
+    primary_attributes: dict | None,
+    custom_attributes: dict | None,
+    attrs_schema: list["AttributeSchema"] | tuple["AttributeSchema", ...],
+) -> tuple[OrderedDict, OrderedDict]:
     """Ensure that attributes in dict are located in correct order (Based on schema).
 
     :param primary_attributes:  Primary attributes dict

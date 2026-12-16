@@ -17,7 +17,7 @@
 """Abstract interfaces for collection."""
 
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any
 
 from deker.types.private.classes import Serializer
 
@@ -35,7 +35,7 @@ class BaseCollectionOptions(Serializer, ABC):
 
     @classmethod
     @abstractmethod
-    def _process_options(cls, storage_options: Optional[dict]) -> dict:
+    def _process_options(cls, storage_options: dict | None) -> dict:
         """Validate and convert collection storage options.
 
         :param storage_options: options for storing data by a certain storage adapter,

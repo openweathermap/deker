@@ -14,7 +14,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from typing import TYPE_CHECKING, Generator, Optional, Union
+from collections.abc import Generator
+from typing import TYPE_CHECKING, Optional, Union
 
 from deker.ABC.base_managers import BaseAbstractManager, BaseManager
 from deker.arrays import Array, VArray
@@ -55,7 +56,7 @@ class FilteredManager(SelfLoggerMixin, BaseAbstractManager):
             raise AttributeError("FilterManager is missing varray adapter for varray schema")
         self.__filters = filters
 
-    def __get_item_in_list_arrays(self, elem_index: int) -> Union[Array, VArray, None]:
+    def __get_item_in_list_arrays(self, elem_index: int) -> Array | VArray | None:
         """Filter arrays and get element by index.
 
         :param elem_index: Which element we return
@@ -106,10 +107,10 @@ class DataManager(BaseManager):
     def _create(  # type: ignore
         self,
         schema: "BaseArraysSchema",
-        primary_attributes: Optional[dict] = None,
-        custom_attributes: Optional[dict] = None,
-        id_: Optional[str] = None,
-    ) -> Union[Array, VArray]:
+        primary_attributes: dict | None = None,
+        custom_attributes: dict | None = None,
+        id_: str | None = None,
+    ) -> Array | VArray:
         """Create Array or VArray.
 
         :param primary_attributes: array primary attribute
@@ -140,10 +141,10 @@ class DataManager(BaseManager):
 
     def create(
         self,
-        primary_attributes: Optional[dict] = None,
-        custom_attributes: Optional[dict] = None,
-        id_: Optional[str] = None,
-    ) -> Union[Array, VArray]:
+        primary_attributes: dict | None = None,
+        custom_attributes: dict | None = None,
+        id_: str | None = None,
+    ) -> Array | VArray:
         """Create array or varray.
 
         :param primary_attributes: primary attributes
@@ -183,9 +184,9 @@ class VArrayManager(SelfLoggerMixin, DataManager):
 
     def create(
         self,
-        primary_attributes: Optional[dict] = None,
-        custom_attributes: Optional[dict] = None,
-        id_: Optional[str] = None,
+        primary_attributes: dict | None = None,
+        custom_attributes: dict | None = None,
+        id_: str | None = None,
     ) -> VArray:
         """Create varray in collection.
 
@@ -231,9 +232,9 @@ class ArrayManager(SelfLoggerMixin, DataManager):
 
     def create(
         self,
-        primary_attributes: Optional[dict] = None,
-        custom_attributes: Optional[dict] = None,
-        id_: Optional[str] = None,
+        primary_attributes: dict | None = None,
+        custom_attributes: dict | None = None,
+        id_: str | None = None,
     ) -> Array:
         """Create array in collection.
 

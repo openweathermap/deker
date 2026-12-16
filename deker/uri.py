@@ -14,7 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from __future__ import annotations
 
 from collections import OrderedDict, namedtuple
 from pathlib import Path
@@ -91,7 +90,7 @@ class Uri(ParseResultWithServers, _NetlocResultMixinStr):
         )
 
     @classmethod
-    def __parse(cls, uri: str) -> Uri:
+    def __parse(cls, uri: str) -> "Uri":
         """Parse uri from string.
 
         :param uri: : scheme://username:password@host:port/path;parameters?query
@@ -135,7 +134,7 @@ class Uri(ParseResultWithServers, _NetlocResultMixinStr):
                 raise DekerValidationError(f"Invalid uri: {e}; {uri}")
 
     @classmethod
-    def create(cls, uri: str) -> Uri:
+    def create(cls, uri: str) -> "Uri":
         """Create parsed and validated uri from string.
 
         :param uri: scheme://username:password@host:port/path;parameters?query
@@ -143,7 +142,7 @@ class Uri(ParseResultWithServers, _NetlocResultMixinStr):
         cls.validate(uri)
         return cls.__parse(uri)
 
-    def __truediv__(self, other: str | Path) -> Uri:
+    def __truediv__(self, other: str | Path) -> "Uri":
         """Join uri to Path or string.
 
         :param other: Path or string to join
@@ -163,5 +162,5 @@ class Uri(ParseResultWithServers, _NetlocResultMixinStr):
         )
         return res
 
-    def __itruediv__(self, other: str) -> Uri:
+    def __itruediv__(self, other: str) -> "Uri":
         return self.__truediv__(other)

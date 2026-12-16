@@ -20,7 +20,7 @@ import os
 from datetime import datetime
 from functools import singledispatch
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Union
 
 from deker.types import Paths
 from deker.types.private.enums import LocksExtensions
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 def get_symlink_path(
     path_to_symlink_dir: Path,
-    primary_attributes_schema: Optional[Tuple["BaseAttributeSchema", ...]],
+    primary_attributes_schema: tuple["BaseAttributeSchema", ...] | None,
     primary_attributes: dict,
 ) -> Path:
     """Make symlink path from given attributes.
@@ -64,7 +64,7 @@ def get_main_path(array_id: str, data_directory: Path) -> Path:
     return data_directory / main_tree / rest
 
 
-def get_paths(array: Union["Array", "VArray"], collection_path: Union[Path, str]) -> Paths:
+def get_paths(array: Union["Array", "VArray"], collection_path: Path | str) -> Paths:
     """Create main and symlink paths for arrays.
 
     :param array: Array or VArray instance
@@ -93,9 +93,7 @@ def get_paths(array: Union["Array", "VArray"], collection_path: Union[Path, str]
         main_path = get_main_path(arr.id, base_path / arr._adapter.data_dir)  # type: ignore[operator, attr-defined]
 
         # symlink
-        primary_attributes: Optional[Tuple["BaseAttributeSchema", ...]] = (
-            arr.schema.primary_attributes
-        )
+        primary_attributes: tuple["BaseAttributeSchema", ...] | None = arr.schema.primary_attributes
         symlink_path = get_symlink_path(
             path_to_symlink_dir=base_path / arr._adapter.symlinks_dir,  # type: ignore[operator, attr-defined]
             primary_attributes_schema=primary_attributes,
@@ -118,7 +116,7 @@ def get_paths(array: Union["Array", "VArray"], collection_path: Union[Path, str]
         main_path = get_main_path(arr.id, base_path / arr._adapter.data_dir)  # type: ignore[operator, attr-defined]
 
         # symlink
-        primary_attributes: Optional[Tuple["BaseAttributeSchema"]] = arr.schema.primary_attributes
+        primary_attributes: tuple["BaseAttributeSchema"] | None = arr.schema.primary_attributes
         symlink_path = get_symlink_path(
             path_to_symlink_dir=base_path / arr._adapter.symlinks_dir,  # type: ignore[operator, attr-defined]
             primary_attributes_schema=primary_attributes,

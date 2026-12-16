@@ -17,7 +17,7 @@
 import datetime
 
 from enum import Enum
-from typing import List, Optional, Tuple, Union
+from typing import Optional, Union
 
 import numpy as np
 
@@ -131,7 +131,7 @@ class DimensionSchema(SelfLoggerMixin, BaseDimensionSchema):
     """
 
     labels: Optional["Labels"] = None
-    scale: Optional[Union["Scale", dict]] = None
+    scale: Union["Scale", dict] | None = None
 
     def __attrs_post_init__(self) -> None:
         """Validate after init."""
@@ -207,7 +207,7 @@ class TimeDimensionSchema(SelfLoggerMixin, BaseDimensionSchema):
        the correspondent attribute.
     """
 
-    start_value: Union[datetime.datetime, str]
+    start_value: datetime.datetime | str
     step: datetime.timedelta
 
     def __attrs_post_init__(self) -> None:
@@ -333,10 +333,10 @@ class VArraySchema(SelfLoggerMixin, BaseArraysSchema):
       If ``None`` - default value for each dtype will be used. Numpy ``nan`` can be used only for floating numpy dtypes.
     """
 
-    vgrid: Optional[Union[List[int], Tuple[int, ...]]] = None
-    arrays_shape: Optional[Union[List[int], Tuple[int, ...]]] = None
-    fill_value: Union[Numeric, type(np.nan), None] = None  # type: ignore[valid-type]
-    attributes: Union[List[AttributeSchema], Tuple[AttributeSchema, ...], None] = None
+    vgrid: list[int] | tuple[int, ...] | None = None
+    arrays_shape: list[int] | tuple[int, ...] | None = None
+    fill_value: Numeric | type(np.nan) | None = None  # type: ignore[valid-type]
+    attributes: list[AttributeSchema] | tuple[AttributeSchema, ...] | None = None
 
     def __attrs_post_init__(self) -> None:
         """Validate schema, convert `vgrid` or `arrays_shape` to tuple and calculate the other grid splitter."""
@@ -425,8 +425,8 @@ class ArraySchema(SelfLoggerMixin, BaseArraysSchema):
       Numpy ``nan`` can be used only for floating numpy dtypes.
     """
 
-    fill_value: Union[Numeric, type(np.nan), None] = None  # type: ignore[valid-type]
-    attributes: Union[List[AttributeSchema], Tuple[AttributeSchema, ...], None] = None
+    fill_value: Numeric | type(np.nan) | None = None  # type: ignore[valid-type]
+    attributes: list[AttributeSchema] | tuple[AttributeSchema, ...] | None = None
 
     def __attrs_post_init__(self) -> None:
         """Validate schema."""

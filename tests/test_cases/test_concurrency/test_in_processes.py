@@ -9,10 +9,11 @@ correctly.
 import os
 import traceback
 
+from collections.abc import Callable
 from multiprocessing import Event, Manager, Process, cpu_count
 from multiprocessing.pool import Pool
 from pathlib import Path
-from typing import Callable, Dict, Literal
+from typing import Literal
 from unittest.mock import patch
 
 import numpy as np
@@ -72,8 +73,8 @@ def call_array_method(
     funcs_finished: Event,
     wait: bool = True,
     is_virtual: bool = False,
-    primary_attributes: Dict = None,
-    custom_attributes: Dict = None,
+    primary_attributes: dict = None,
+    custom_attributes: dict = None,
     subset_slice: str = "[:]",
     fill_value: Numeric = 0,
 ):

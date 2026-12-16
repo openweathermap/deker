@@ -21,7 +21,7 @@ import json
 from abc import ABC, abstractmethod
 from copy import deepcopy
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple, Type, Union
+from typing import TYPE_CHECKING, Any, Optional, Union
 
 import numpy as np
 
@@ -135,7 +135,7 @@ class _FancySlicer:
         return dim_pos
 
     def _convert_fancy_slice(
-        self, slice_: FancySlice, dimension: Union[TimeDimension, Dimension]
+        self, slice_: FancySlice, dimension: TimeDimension | Dimension
     ) -> slice:
         """Convert FancySlice to slice.
 
@@ -195,13 +195,13 @@ class _FancySlicer:
         return slice(*slice_parameters)
 
     @staticmethod
-    def _is_time_dimension(dim: Union[TimeDimension, Dimension]) -> bool:
+    def _is_time_dimension(dim: TimeDimension | Dimension) -> bool:
         return isinstance(dim, TimeDimension)
 
     def _fancy_slice_dimensions(
         self,
         item: FancySlice,
-        dimension: Union[TimeDimension, Dimension],
+        dimension: TimeDimension | Dimension,
     ) -> Slice:
         params = item, dimension
         if isinstance(item, slice):
@@ -246,9 +246,9 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
 
     def _validate(
         self,
-        id_: Optional[str],
-        primary_attributes: Optional[dict] = None,
-        custom_attributes: Optional[dict] = None,
+        id_: str | None,
+        primary_attributes: dict | None = None,
+        custom_attributes: dict | None = None,
     ) -> None:
         if id_ is not None and not is_valid_uuid(id_):
             raise DekerValidationError(
@@ -263,9 +263,9 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
         collection: "Collection",
         adapter: Union["BaseArrayAdapter", "BaseVArrayAdapter"],
         array_adapter: Optional["BaseArrayAdapter"] = None,
-        id_: Optional[str] = None,
-        primary_attributes: Optional[dict] = None,
-        custom_attributes: Optional[dict] = None,
+        id_: str | None = None,
+        primary_attributes: dict | None = None,
+        custom_attributes: dict | None = None,
         *args: Any,  # noqa[ARG002]
         **kwargs: Any,  # noqa[ARG002]
     ) -> None:
@@ -324,7 +324,7 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
 
     @property
     @abstractmethod
-    def schema(self) -> Union[ArraySchema, VArraySchema]:
+    def schema(self) -> ArraySchema | VArraySchema:
         """Collection schema.
 
         If it is VArray - return VArraySchema; if it is Array - return ArraySchema
@@ -337,7 +337,7 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
         return self.__id
 
     @property
-    def dtype(self) -> Type[Numeric]:
+    def dtype(self) -> type[Numeric]:
         """Get array values data type."""
         return self.schema.dtype
 
@@ -347,7 +347,7 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
         return self.__collection.name
 
     @property
-    def dimensions(self) -> Tuple[Union[Dimension, TimeDimension], ...]:
+    def dimensions(self) -> tuple[Dimension | TimeDimension, ...]:
         """Get array dimensions."""
         return create_dimensions(
             self.schema.dimensions,  # type: ignore[arg-type]
@@ -355,17 +355,17 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
         )
 
     @property
-    def shape(self) -> Tuple[int, ...]:
+    def shape(self) -> tuple[int, ...]:
         """Get array shape."""
         return self.schema.shape
 
     @property
-    def named_shape(self) -> Tuple[Tuple[str, int], ...]:
+    def named_shape(self) -> tuple[tuple[str, int], ...]:
         """Get array shape mapping."""
         return self.schema.named_shape
 
     @property
-    def fill_value(self) -> Union[Numeric, type(np.nan)]:  # type: ignore[valid-type]
+    def fill_value(self) -> Numeric | type(np.nan):  # type: ignore[valid-type]
         """Get array fill_value."""
         return self.schema.fill_value
 
@@ -406,7 +406,7 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
             }
         )
 
-    def read_meta(self) -> Optional[ArrayMeta]:
+    def read_meta(self) -> ArrayMeta | None:
         """Read data from array."""
         meta = self._adapter.read_meta(self)
         self.logger.info(f"{self!s} meta data read: {meta}")
@@ -478,7 +478,7 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
         except (KeyError, ValueError) as e:
             raise DekerMetaDataError(f"{cls} metadata invalid/corrupted: {e}")
 
-    def __getitem__(self, item: FancySlice) -> Union[Subset, VSubset]:
+    def __getitem__(self, item: FancySlice) -> Subset | VSubset:
         """Get a subset from Array or VArray.
 
         :param item: index expression
@@ -513,7 +513,7 @@ class BaseArray(SelfLoggerMixin, Serializer, _FancySlicer, ABC):
 
         check_memory(shape, self.dtype, self.__adapter.ctx.config.memory_limit)
         pre_bounds = np.index_exp[item]
-        bounds: Union[List, Tuple] = []
+        bounds: list | tuple = []
         for i in pre_bounds:
             if i is ...:
                 bounds.extend(np.index_exp[:])

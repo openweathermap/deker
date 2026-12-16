@@ -37,7 +37,7 @@ class BaseAbstractManager(ABC):  # noqa: B024
     def __init__(
         self,
         collection: "Collection",
-        schema: Optional[BaseArraysSchema],
+        schema: BaseArraysSchema | None,
         array_adapter: "BaseArrayAdapter",
         varray_adapter: Optional["BaseVArrayAdapter"] = None,
     ) -> None:
@@ -84,7 +84,7 @@ class BaseManager(BaseAbstractManager):
 
     @abstractmethod
     def create(
-        self, primary_attributes: Optional[dict] = None, custom_attributes: Optional[dict] = None
+        self, primary_attributes: dict | None = None, custom_attributes: dict | None = None
     ) -> "BaseArray":
         """Create an array.
 

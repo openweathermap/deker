@@ -1,5 +1,4 @@
 from concurrent.futures import ThreadPoolExecutor
-from typing import Type
 
 import pytest
 
@@ -27,7 +26,7 @@ def collection_adapter(ctx: CTX) -> LocalCollectionAdapter:
 
 
 @pytest.fixture(scope="class")
-def storage_adapter() -> Type[BaseStorageAdapter]:
+def storage_adapter() -> type[BaseStorageAdapter]:
     return HDF5StorageAdapter
 
 

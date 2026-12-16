@@ -1,7 +1,6 @@
 import random
 
 from string import ascii_letters, digits, punctuation
-from typing import Union
 
 INTEG = random.randint(1, 25)
 
@@ -34,7 +33,7 @@ def _random_negative_float() -> float:
     return random.uniform(-6, -1)
 
 
-def random_step() -> Union[int, float]:
+def random_step() -> int | float:
     """Get random step value from -6 to 6."""
     return random.choice(
         [

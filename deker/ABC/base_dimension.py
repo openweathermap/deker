@@ -17,7 +17,6 @@
 """Abstract wrappers for array dimension and dimension index labels."""
 
 from abc import ABC
-from typing import Union
 
 from deker.errors import DekerValidationError
 from deker.types.private.classes import Serializer
@@ -54,6 +53,6 @@ class BaseDimension(Serializer, ABC):
         return self.__size  # pragma: no cover
 
     @property
-    def step(self) -> Union[int, float]:
+    def step(self) -> int | float:
         """Dimension values step."""
         return self.__step  # pragma: no cover

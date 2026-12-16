@@ -5,7 +5,6 @@ import sys
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Type
 
 import h5py
 import numpy
@@ -141,7 +140,7 @@ class TestIntegrityChecker:
         root_path: Path,
         ctx: CTX,
         uri: Uri,
-        storage_adapter: Type[BaseStorageAdapter],
+        storage_adapter: type[BaseStorageAdapter],
         check_params: str,
     ):
         """Tests if function returns errors."""
@@ -193,7 +192,7 @@ class TestIntegrityChecker:
         root_path: Path,
         ctx: CTX,
         uri: Uri,
-        storage_adapter: Type[BaseStorageAdapter],
+        storage_adapter: type[BaseStorageAdapter],
         check_params: str,
     ):
         """Tests if function raises exception if array file is incorrect."""

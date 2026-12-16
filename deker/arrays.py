@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from typing import TYPE_CHECKING, Optional, Tuple
+from typing import TYPE_CHECKING
 
 from deker.ABC.base_array import BaseArray
 from deker.schemas import ArraySchema, VArraySchema
@@ -92,9 +92,9 @@ class Array(BaseArray):
         self,
         collection: "Collection",
         adapter: "BaseArrayAdapter",
-        id_: Optional[str] = None,
-        primary_attributes: Optional[dict] = None,
-        custom_attributes: Optional[dict] = None,
+        id_: str | None = None,
+        primary_attributes: dict | None = None,
+        custom_attributes: dict | None = None,
     ) -> None:
         """Array initialization.
 
@@ -119,13 +119,13 @@ class Array(BaseArray):
         return self.__adapter  # type: ignore[return-value]
 
     @property
-    def _vid(self) -> Optional[str]:
+    def _vid(self) -> str | None:
         """Get id of the ``VArray`` to which the ``Array`` is bound."""
         if self.__collection.varray_schema:
             return self.primary_attributes.get("vid")
 
     @property
-    def _v_position(self) -> Optional[Tuple[int, ...]]:
+    def _v_position(self) -> tuple[int, ...] | None:
         """Get ``Array`` position in ``VArray``."""
         if self.__collection.varray_schema:
             vpos = self.primary_attributes.get("v_position")
@@ -214,9 +214,9 @@ class VArray(BaseArray):
         collection: "Collection",
         adapter: "BaseVArrayAdapter",
         array_adapter: "BaseArrayAdapter",
-        id_: Optional[str] = None,
-        primary_attributes: Optional[dict] = None,
-        custom_attributes: Optional[dict] = None,
+        id_: str | None = None,
+        primary_attributes: dict | None = None,
+        custom_attributes: dict | None = None,
     ) -> None:
         """VArray initialization.
 
@@ -244,12 +244,12 @@ class VArray(BaseArray):
         return self.__adapter  # type: ignore[return-value]
 
     @property
-    def vgrid(self) -> Tuple[int, ...]:
+    def vgrid(self) -> tuple[int, ...]:
         """Get ``VArray`` virtual grid."""
         return self.schema.vgrid  # type: ignore[return-value]
 
     @property
-    def arrays_shape(self) -> Tuple[int, ...]:
+    def arrays_shape(self) -> tuple[int, ...]:
         """Get the shape of inner ``Arrays``."""
         return self.schema.arrays_shape  # type: ignore[return-value]
 
@@ -267,6 +267,6 @@ class VArray(BaseArray):
         self.logger.debug(f"VArray {self.id} is deleted")
 
     @property
-    def schema(self) -> Optional[VArraySchema]:
+    def schema(self) -> VArraySchema | None:
         """Return ``VArraySchema`` of the VArray's Collection."""
         return self.__collection.varray_schema
