@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta, timezone
-from typing import Any, List, Union
+from typing import Any
 
 import numpy as np
 import pytest
@@ -121,7 +121,7 @@ def test_varray_schema_is_split_correctly(dimensions, splitter: dict, expected):
     ],
 )
 def test_dimensions_non_unique_names_error(
-    dims: List[Union[DimensionSchema, TimeDimensionSchema]], splitter
+    dims: list[DimensionSchema | TimeDimensionSchema], splitter
 ):
     with pytest.raises(DekerValidationError):
         assert VArraySchema(dtype=int, dimensions=dims, **splitter)  # type: ignore[arg-type]

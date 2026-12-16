@@ -8,7 +8,6 @@ from multiprocessing import cpu_count
 from pathlib import Path
 from random import choices
 from string import ascii_letters
-from typing import Type
 
 import pytest
 
@@ -103,7 +102,7 @@ def ctx(uri: Uri, config, storage_adapter, workers) -> CTX:
 @pytest.fixture(scope="class")
 def client(
     root_path: Path,
-    storage_adapter: Type[BaseStorageAdapter],
+    storage_adapter: type[BaseStorageAdapter],
     workers: int,
 ) -> Client:
     """Creates Client object and init all connections.

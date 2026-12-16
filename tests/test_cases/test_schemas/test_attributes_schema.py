@@ -2,7 +2,6 @@ import collections
 
 from collections import OrderedDict, namedtuple
 from datetime import datetime
-from typing import FrozenSet
 
 import pytest
 
@@ -113,7 +112,7 @@ class TestAttributesSchemaDtypeValidation:
             dict,
             set,
             OrderedDict,
-            FrozenSet,
+            frozenset,
             namedtuple,
             collections.deque,
             collections.Counter,

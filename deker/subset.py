@@ -17,7 +17,8 @@
 import builtins
 import traceback
 
-from typing import TYPE_CHECKING, Iterator, List, Optional, Tuple, Union
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 
@@ -94,8 +95,8 @@ class Subset(BaseSubset):
 
     def __init__(
         self,
-        slice_expression: Tuple[Union[slice, int], ...],
-        shape: Tuple[int, ...],
+        slice_expression: tuple[slice | int, ...],
+        shape: tuple[int, ...],
         array: "Array",
         adapter: "BaseArrayAdapter",
     ):
@@ -114,7 +115,7 @@ class Subset(BaseSubset):
         self.logger.debug(f"{self.__str__} instantiated")
 
     @not_deleted
-    def read(self) -> Union[Numeric, np.ndarray]:
+    def read(self) -> Numeric | np.ndarray:
         """Read data from ``Array`` slice."""
         self.logger.debug(
             f"Trying to read data from {self.__array.id} bounds={slice_converter[self.__bounds]}"
@@ -209,7 +210,7 @@ class VSubset(BaseSubset):
     )
 
     def __match_slice_exp(
-        self, slice_exp: Union[slice, int, None], current_index: int, array: "VArray"
+        self, slice_exp: slice | int | None, current_index: int, array: "VArray"
     ) -> ArraysCoordinates:
         """Create a list of vgrid indexes by expression.
 
@@ -288,7 +289,7 @@ class VSubset(BaseSubset):
         ]
 
     def __get_arrays_for_dimension(
-        self, slice_exp: List[Union[slice, int]], array: "VArray", current_index: int
+        self, slice_exp: list[slice | int], array: "VArray", current_index: int
     ) -> ArraysCoordinates:
         """Calculate which Arrays are in the given dimension.
 
@@ -352,8 +353,8 @@ class VSubset(BaseSubset):
         return arrays
 
     def __fill_slice_expression(
-        self, array: "VArray", slice_exp: Tuple[Union[slice, None, int], ...]
-    ) -> List[Union[slice, int]]:
+        self, array: "VArray", slice_exp: tuple[slice | None | int, ...]
+    ) -> list[slice | int]:
         """Fill slice expression.
 
          The number of elements in slice_exp would be to equal number of dimensions.
@@ -379,7 +380,7 @@ class VSubset(BaseSubset):
         return slice_exp_  # type: ignore[return-value]
 
     def __get_array_subsets(
-        self, slice_exp: Tuple[Union[slice, None, int], ...], array: "VArray"
+        self, slice_exp: tuple[slice | None | int, ...], array: "VArray"
     ) -> Arrays:
         """Calculate which Arrays are in the given subset.
 
@@ -400,8 +401,8 @@ class VSubset(BaseSubset):
         prev_sizes_buffer = [0] * len(filled_slice_expression)
 
         def calc_data_slice(
-            current_dimension: int, dim: Union[slice, int], array_vposition: list
-        ) -> Union[slice, int, None]:
+            current_dimension: int, dim: slice | int, array_vposition: list
+        ) -> slice | int | None:
             """Calculate slice for data part.
 
             :param current_dimension: Index of current dimension
@@ -443,8 +444,8 @@ class VSubset(BaseSubset):
             return slice(slice_start, slice_stop)
 
         for array_ in arrays:
-            vposition: List[int] = []
-            bounds: List[Union[slice, int]] = []
+            vposition: list[int] = []
+            bounds: list[slice | int] = []
             for index, (position, offset) in enumerate(array_):
                 vposition.append(position)
                 if "end" not in offset:
@@ -472,8 +473,8 @@ class VSubset(BaseSubset):
 
     def __init__(
         self,
-        slice_expression: Tuple[Union[slice, int], ...],
-        shape: Tuple[int, ...],
+        slice_expression: tuple[slice | int, ...],
+        shape: tuple[int, ...],
         array: "VArray",
         array_adapter: "BaseArrayAdapter",
         varray_adapter: "BaseVArrayAdapter",
@@ -502,7 +503,7 @@ class VSubset(BaseSubset):
         super().__init__(slice_expression, shape, array, array_adapter, varray_adapter, collection)
         self.logger.debug(f"{self.__str__} instantiated")
 
-    def _create_array_from_vposition(self, vpos: Tuple[int, ...]) -> Optional["Array"]:
+    def _create_array_from_vposition(self, vpos: tuple[int, ...]) -> Optional["Array"]:
         array = self.__collection.arrays.filter({"vid": self.__array.id, "v_position": vpos}).last()
         if not array:
             self.logger.debug(f"Array for v_position {vpos} not found")
@@ -542,10 +543,10 @@ class VSubset(BaseSubset):
         return results
 
     @not_deleted
-    def read(self) -> Union[Numeric, np.ndarray]:
+    def read(self) -> Numeric | np.ndarray:
         """Read data from ``VArray`` slice."""
 
-        def _read_data(array_pos: ArrayPosition) -> Tuple[Slice, Union[Numeric, ndarray, None]]:
+        def _read_data(array_pos: ArrayPosition) -> tuple[Slice, Numeric | ndarray | None]:
             array: "Array" = self._create_array_from_vposition(array_pos.vposition)
             if array:
                 subset: Subset = array[array_pos.bounds]

@@ -16,7 +16,7 @@
 
 import datetime
 
-from typing import Any, Optional, Union
+from typing import Any
 
 from deker.ABC.base_dimension import BaseDimension
 from deker.errors import DekerValidationError
@@ -48,8 +48,8 @@ class Dimension(SelfLoggerMixin, BaseDimension):
         self,
         name: str,
         size: int,
-        labels: Optional[Labels] = None,
-        scale: Optional[Union[dict, Scale]] = None,
+        labels: Labels | None = None,
+        scale: dict | Scale | None = None,
         **kwargs: Any,  # noqa[ARG002]
     ) -> None:
         super()._validate(name, size)
@@ -139,8 +139,8 @@ class Dimension(SelfLoggerMixin, BaseDimension):
         self,
         name: str,
         size: int,
-        labels: Optional[Labels] = None,
-        scale: Optional[dict] = None,
+        labels: Labels | None = None,
+        scale: dict | None = None,
         **kwargs: Any,
     ) -> None:
         """Dimension constructor.
@@ -163,8 +163,8 @@ class Dimension(SelfLoggerMixin, BaseDimension):
         self.__name: str = name
         self.__size: int = size
         self.__step: int = 1  # step attribute kept for further usage unification
-        self.__labels: Optional[IndexLabels] = labels if not labels else IndexLabels(labels)
-        self.__scale: Optional[Scale] = scale if not scale else Scale(**scale)
+        self.__labels: IndexLabels | None = labels if not labels else IndexLabels(labels)
+        self.__scale: Scale | None = scale if not scale else Scale(**scale)
         self.logger.debug(f"Dimension {name} instantiated")
 
     @property
@@ -183,12 +183,12 @@ class Dimension(SelfLoggerMixin, BaseDimension):
         return self.__size
 
     @property
-    def labels(self) -> Optional[IndexLabels]:
+    def labels(self) -> IndexLabels | None:
         """Get ``Dimension`` labels."""
         return self.__labels
 
     @property
-    def scale(self) -> Optional[Scale]:
+    def scale(self) -> Scale | None:
         """Get ``Dimension`` regular scale."""
         return self.__scale
 
@@ -268,7 +268,7 @@ class TimeDimension(SelfLoggerMixin, BaseDimension):
         self,
         name: str,
         size: int,
-        start_value: Union[datetime.datetime, str],
+        start_value: datetime.datetime | str,
         step: datetime.timedelta,
         **kwargs: Any,  # noqa[ARG002]
     ) -> None:
@@ -317,7 +317,7 @@ class TimeDimension(SelfLoggerMixin, BaseDimension):
         return self.__size
 
     @property
-    def start_value(self) -> Union[datetime.datetime, str]:
+    def start_value(self) -> datetime.datetime | str:
         """Get ``TimeDimension`` start value."""
         return self.__start_value
 

@@ -14,21 +14,19 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from __future__ import annotations
 
 import fcntl
 import os
 import time
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import get_native_id
 from time import sleep
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
     Generic,
-    Sequence,
     TypeVar,
     Union,
 )
@@ -311,8 +309,8 @@ class WriteVarrayLock(BaseLock):
 
     def check_arrays_locks(
         self,
-        adapter: LocalArrayAdapter,
-        varray: VArray,
+        adapter: "LocalArrayAdapter",
+        varray: "VArray",
     ) -> list[Path]:
         """Check all Arrays that are in current VArray.
 
@@ -395,7 +393,7 @@ class WriteVarrayLock(BaseLock):
 
     @staticmethod
     def _inner_method_logic(
-        lock: WriteVarrayLock, args: Sequence, kwargs: dict, func: Callable
+        lock: "WriteVarrayLock", args: Sequence, kwargs: dict, func: Callable
     ) -> Any:
         """Logic of acquiring lock and getting result.
 

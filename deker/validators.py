@@ -17,7 +17,7 @@
 import datetime
 import uuid
 
-from typing import TYPE_CHECKING, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Union
 
 from deker_tools.time import get_utc
 
@@ -61,7 +61,7 @@ def __validate_attribute_type(attribute: object) -> None:
 
 
 def __process_attributes_types(
-    attrs_schema: Tuple["AttributeSchema", ...],
+    attrs_schema: tuple["AttributeSchema", ...],
     primary_attributes: dict,
     custom_attributes: dict,
     dimensions: list,
@@ -135,9 +135,9 @@ def __process_attributes_types(
 
 def process_attributes(
     schema: Union["ArraySchema", "VArraySchema"],
-    primary_attributes: Optional[dict],
-    custom_attributes: Optional[dict],
-) -> Tuple[dict, dict]:
+    primary_attributes: dict | None,
+    custom_attributes: dict | None,
+) -> tuple[dict, dict]:
     """Validate attributes over schema and return them.
 
     :param schema: ArraySchema or VArraySchema instance
@@ -187,10 +187,10 @@ def process_attributes(
 
 def validate_custom_attributes_update(
     schema: Union["ArraySchema", "VArraySchema"],
-    dimensions: Tuple[Union[Dimension, TimeDimension], ...],
+    dimensions: tuple[Dimension | TimeDimension, ...],
     primary_attributes: dict,
     custom_attributes: dict,
-    attributes: Optional[dict],
+    attributes: dict | None,
 ) -> dict:
     """Validate custom attributes update over schema.
 

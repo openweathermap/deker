@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-from typing import List, Union
 
 import numpy as np
 import pytest
@@ -38,7 +37,7 @@ def test_array_schema(params: dict):
         ],
     ],
 )
-def test_dimensions_non_unique_names_error(dims: List[Union[DimensionSchema, TimeDimensionSchema]]):
+def test_dimensions_non_unique_names_error(dims: list[DimensionSchema | TimeDimensionSchema]):
     with pytest.raises(DekerValidationError):
         assert ArraySchema(dtype=int, dimensions=dims)  # type: ignore[arg-type]
 
@@ -61,7 +60,7 @@ def test_dimensions_non_unique_names_error(dims: List[Union[DimensionSchema, Tim
     ],
 )
 def test_attributes_non_unique_names_error(
-    attrs: List[AttributeSchema], dimensions: List[DimensionSchema]
+    attrs: list[AttributeSchema], dimensions: list[DimensionSchema]
 ):
     with pytest.raises(DekerValidationError):
         assert ArraySchema(dtype=int, dimensions=dimensions, attributes=attrs)  # type: ignore[arg-type]

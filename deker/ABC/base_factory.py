@@ -18,7 +18,7 @@
 
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor
-from typing import TYPE_CHECKING, Any, Tuple
+from typing import TYPE_CHECKING, Any
 
 from deker.log import SelfLoggerMixin
 
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 class BaseAdaptersFactory(SelfLoggerMixin, ABC):
     """Base interface of Collections, Arrays and VArrays adapters' factory."""
 
-    uri_schemes: Tuple[str, ...]
+    uri_schemes: tuple[str, ...]
 
     def __init__(self, ctx: "CTX", uri: "Uri") -> None:
         self.ctx = ctx

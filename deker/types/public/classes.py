@@ -14,14 +14,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from __future__ import annotations
 
-from typing import List, NamedTuple, Tuple, Union
+from typing import NamedTuple, Union
 
 from deker.errors import DekerValidationError
 from deker.log import SelfLoggerMixin
 
-Labels = Union[Tuple[Union[str, int, float], ...], List[Union[str, int, float]]]
+Labels = Union[tuple[Union[str, int, float], ...], list[Union[str, int, float]]]
 
 
 class Scale(NamedTuple):
@@ -103,7 +102,7 @@ class IndexLabels(tuple, SelfLoggerMixin):
             raise error
         return labels if isinstance(labels, tuple) else tuple(labels)
 
-    def __new__(cls, labels: Labels | None) -> IndexLabels:
+    def __new__(cls, labels: Labels | None) -> "IndexLabels":
         """Override python ``tuple.__new__`` method.
 
         Here we add values validation before an instance is created.

@@ -54,6 +54,7 @@ repos:
     rev: v3.21.0  # Possible releases: https://github.com/asottile/pyupgrade/releases
     hooks:
       - id: pyupgrade
+        args: [ --py310-plus ]
         stages:
           - pre-commit
 

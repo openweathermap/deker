@@ -15,10 +15,9 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from datetime import datetime
-from typing import Optional
 
 
-def convert_datetime_attrs_to_iso(attrs: Optional[dict]) -> Optional[dict]:
+def convert_datetime_attrs_to_iso(attrs: dict | None) -> dict | None:
     """Convert datetime attributes to iso-format if possible.
 
     :param attrs: attributes dict
@@ -34,7 +33,7 @@ def convert_datetime_attrs_to_iso(attrs: Optional[dict]) -> Optional[dict]:
     return attrs
 
 
-def convert_iso_attrs_to_datetime(attrs: Optional[dict]) -> Optional[dict]:
+def convert_iso_attrs_to_datetime(attrs: dict | None) -> dict | None:
     """Convert iso-format attributes to datetime if possible.
 
     :param attrs: attributes dict

@@ -5,7 +5,6 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from random import randint
-from typing import Tuple
 
 import hdf5plugin
 import numpy as np
@@ -143,7 +142,7 @@ class TestVArraySubset:
         ),
     )
     def test_subset_calc_array_2dimension(
-        self, slice_: Tuple[slice, ...], result: tuple, client: Client, name: str
+        self, slice_: tuple[slice, ...], result: tuple, client: Client, name: str
     ):
         """Test correctness of arrays calculation in vsubset for 2 dimensional array."""
         dimensions = [
@@ -216,7 +215,7 @@ class TestVArraySubset:
         ),
     )
     def test_subset_calc_array_3dimension(
-        self, slice_: Tuple[slice, ...], result: tuple, client: Client, name: str
+        self, slice_: tuple[slice, ...], result: tuple, client: Client, name: str
     ):
         """Test correctness of arrays calculation in vsubset for 3 dimensional array."""
         dimensions = [

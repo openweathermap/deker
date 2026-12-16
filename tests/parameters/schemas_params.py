@@ -1,7 +1,7 @@
 import random
 
 from datetime import datetime, timedelta
-from typing import Any, List, Tuple, Type, Union
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from tests.parameters.common import INTEG, _random_positive_int, random_step, random_string
@@ -18,8 +18,8 @@ from deker.schemas import (
 from deker.types.private.typings import NoneType, Numeric, NumericDtypes
 
 
-def get_vgrids(dimensions: List[BaseDimensionSchema]):
-    def make_variations(vgrid, index) -> List[list]:
+def get_vgrids(dimensions: list[BaseDimensionSchema]):
+    def make_variations(vgrid, index) -> list[list]:
         vgrds = []
         d = dimensions[index]
         if len(vgrid) == 1:
@@ -80,7 +80,7 @@ def time_dimension_schema_datetime_random_params() -> dict:
 
 class SchemaParams:
     @classmethod
-    def _get_dims_dtype(cls) -> Tuple[List[DimensionSchema], Type[Numeric]]:
+    def _get_dims_dtype(cls) -> tuple[list[DimensionSchema], type[Numeric]]:
         dims = [
             DimensionSchema(**dimension_schema_random_params())
             for _ in range(_random_positive_int())
@@ -89,7 +89,7 @@ class SchemaParams:
         return dims, dtype
 
     @classmethod
-    def _get_attrs(cls, primary: bool) -> List[AttributeSchema]:
+    def _get_attrs(cls, primary: bool) -> list[AttributeSchema]:
         attrs = [
             AttributeSchema(**attributes_schema_params(primary))
             for _ in range(random.randint(1, 3))
@@ -254,7 +254,7 @@ class TimedSchemaParams:
 
         @classmethod
         def _insert_time_attribute(
-            cls, attrs: List[AttributeSchema], dimensions: List[DimensionSchema]
+            cls, attrs: list[AttributeSchema], dimensions: list[DimensionSchema]
         ) -> None:
             for d in dimensions:
                 if isinstance(d, TimeDimensionSchema):
@@ -269,7 +269,7 @@ class TimedSchemaParams:
         @classmethod
         def _with_attributes(
             cls, make_primary: bool
-        ) -> Tuple[List[DimensionSchema], Type[Numeric], List[AttributeSchema]]:
+        ) -> tuple[list[DimensionSchema], type[Numeric], list[AttributeSchema]]:
             dimensions, dtype = cls._get_dims_dtype()
             attrs = cls._get_attrs(make_primary)
             cls._insert_time_attribute(attrs, dimensions)
@@ -278,17 +278,17 @@ class TimedSchemaParams:
         @classmethod
         def primary_attributes(
             cls,
-        ) -> Tuple[List[DimensionSchema], Type[Numeric], List[AttributeSchema]]:
+        ) -> tuple[list[DimensionSchema], type[Numeric], list[AttributeSchema]]:
             return cls._with_attributes(True)
 
         @classmethod
         def custom_attributes(
             cls,
-        ) -> Tuple[List[DimensionSchema], Type[Numeric], List[AttributeSchema]]:
+        ) -> tuple[list[DimensionSchema], type[Numeric], list[AttributeSchema]]:
             return cls._with_attributes(False)
 
         @classmethod
-        def all_attrs(cls) -> Tuple[List[DimensionSchema], Type[Numeric], List[AttributeSchema]]:
+        def all_attrs(cls) -> tuple[list[DimensionSchema], type[Numeric], list[AttributeSchema]]:
             dimensions, dtype = cls._get_dims_dtype()
             attrs = [*cls._get_attrs(True), *cls._get_attrs(False)]
             cls._insert_time_attribute(attrs, dimensions)
@@ -297,7 +297,7 @@ class TimedSchemaParams:
         @classmethod
         def vgrid_primary_attributes(
             cls,
-        ) -> Tuple[List[DimensionSchema], Type[Numeric], List[AttributeSchema]]:
+        ) -> tuple[list[DimensionSchema], type[Numeric], list[AttributeSchema]]:
             dimensions, dtype = cls._get_dims_dtype()
             attrs = [
                 AttributeSchema(dtype=str, name="vid", primary=True),
@@ -310,7 +310,7 @@ class TimedSchemaParams:
         @classmethod
         def vgrid_all_attrs(
             cls,
-        ) -> Tuple[List[DimensionSchema], Type[Numeric], List[AttributeSchema]]:
+        ) -> tuple[list[DimensionSchema], type[Numeric], list[AttributeSchema]]:
             dimensions, dtype = cls._get_dims_dtype()
             attrs = [
                 AttributeSchema(dtype=str, name="vid", primary=True),
@@ -407,7 +407,7 @@ class TimedVArraySchemaParams:
         @classmethod
         def __make_schema_with_attributes(
             cls,
-            start_value: Union[str, datetime],
+            start_value: str | datetime,
             primary: bool = None,
             vgrid=None,
             create_as_list=False,
@@ -496,8 +496,8 @@ class TypedSchemaParams:
 
     @classmethod
     def _generate_types(
-        cls, base_dict: dict, key: str, *, exception_types: List[type] = None
-    ) -> List[dict]:
+        cls, base_dict: dict, key: str, *, exception_types: list[type] = None
+    ) -> list[dict]:
         """Generates different types.
 
         :param base_dict: Dict with fixed values
@@ -532,7 +532,7 @@ class ArraySchemaCreationParams(SchemaParams, TypedSchemaParams):
     """Params for creation an array schema."""
 
     @classmethod
-    def WRONG_params_dataclass_raises(cls) -> List[Any]:
+    def WRONG_params_dataclass_raises(cls) -> list[Any]:
         """Returns wrong params for array_schema."""
         dimensions, dtype = cls._get_dims_dtype()
 
@@ -554,7 +554,7 @@ class VArraySchemaCreationParams(SchemaParams, TypedSchemaParams):
     """Params for creation a varray schema."""
 
     @classmethod
-    def WRONG_params_dataclass_raises(cls) -> List[Any]:
+    def WRONG_params_dataclass_raises(cls) -> list[Any]:
         """Returns wrong params for array_schema."""
         dimensions, dtype = cls._get_dims_dtype()
         vgrid = (1, 1, 1)
@@ -597,7 +597,7 @@ class DimensionSchemaCreationParams(TypedSchemaParams):
     """Params for creation dimension schema."""
 
     @classmethod
-    def WRONG_params_dataclass_raises(cls) -> List[Any]:
+    def WRONG_params_dataclass_raises(cls) -> list[Any]:
         """Returns wrong params for dimension schema."""
 
         return [
@@ -628,7 +628,7 @@ class TimeDimensionSchemaCreationParams(TypedSchemaParams):
     """Params for creation dimension schema."""
 
     @classmethod
-    def WRONG_params_dataclass_raises(cls) -> List[Any]:
+    def WRONG_params_dataclass_raises(cls) -> list[Any]:
         """Returns wrong params for dimension schema.
 
         start_value: datetime | str

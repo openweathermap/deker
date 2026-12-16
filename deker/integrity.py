@@ -16,7 +16,7 @@
 
 from collections import defaultdict
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Union
+from typing import TYPE_CHECKING
 
 import tqdm
 
@@ -109,7 +109,7 @@ class PathsChecker(BaseChecker):
         else:
             self._validate_path_array_without_key_attributes(main_path, symlink_path, files)
 
-    def check(self, array: Union[Array, VArray], collection: Collection) -> None:
+    def check(self, array: Array | VArray, collection: Collection) -> None:
         """Check symlink and main paths.
 
         :param array: array to check
@@ -172,7 +172,7 @@ class ArraysChecker(BaseChecker):
             raise DekerIntegrityError(self._parse_errors())
 
     def _check_varrays_or_arrays(
-        self, collection: Collection, data_manager: Union[ArrayManager, Optional[VArrayManager]]
+        self, collection: Collection, data_manager: ArrayManager | VArrayManager | None
     ) -> None:
         """Check if Arrays or VArrays in Collection are initializing.
 
@@ -249,7 +249,7 @@ class CollectionsChecker(BaseChecker):
             raise DekerIntegrityError(self._parse_errors())
         return collections
 
-    def check(self, collection_name: Optional[str] = None) -> None:
+    def check(self, collection_name: str | None = None) -> None:
         """Check collections and run integrity check for every collection if level > 1.
 
         :param collection_name: optional collection to be checked
@@ -283,7 +283,7 @@ class IntegrityChecker(BaseChecker):
         self.add_checker(PathsChecker)
         self.add_checker(DataChecker)
 
-    def check(self, collection_name: Optional[str] = None) -> str:
+    def check(self, collection_name: str | None = None) -> str:
         """Run integrity check.
 
         :param collection_name: optional collection to check

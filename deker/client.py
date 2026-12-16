@@ -14,17 +14,17 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from __future__ import annotations
 
 import importlib
 import os
 import pkgutil
 import warnings
 
+from collections.abc import Iterator
 from datetime import datetime
 from multiprocessing import cpu_count
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterator
+from typing import TYPE_CHECKING, Any
 
 from deker_tools.data import convert_size_to_human
 from deker_tools.log import set_logger
@@ -129,7 +129,7 @@ class Client(SelfLoggerMixin):
         "__factory",
     )
 
-    __plugins: dict[str, type[BaseAdaptersFactory]] = {}
+    __plugins: "dict[str, type[BaseAdaptersFactory]]" = {}
 
     def _open(self) -> None:
         """Open client.
@@ -185,7 +185,7 @@ class Client(SelfLoggerMixin):
         self,
         uri: str = "",
         *,
-        executor: ThreadPoolExecutor | None = None,
+        executor: "ThreadPoolExecutor | None" = None,
         workers: int | None = None,
         write_lock_timeout: int = 60,
         write_lock_check_interval: int = 1,
@@ -359,7 +359,7 @@ class Client(SelfLoggerMixin):
         self,
         name: str,
         schema: ArraySchema | VArraySchema,  # type: ignore[arg-type]
-        collection_options: BaseCollectionOptions | None = None,
+        collection_options: "BaseCollectionOptions | None" = None,
         storage_adapter_type: str | None = None,
     ) -> Collection:
         """Create a new ``Collection`` in the database.
@@ -612,7 +612,7 @@ class Client(SelfLoggerMixin):
             )
             yield collection
 
-    def __enter__(self) -> Client:
+    def __enter__(self) -> "Client":
         self._open()
         return self
 
