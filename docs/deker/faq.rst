@@ -109,9 +109,12 @@ Concurrency
 
 Writes wait for about a minute, then fail with ``DekerLockError``
    A writer waits up to ``write_lock_timeout`` seconds, 60 by default, for reads to finish. If no
-   other process is running, a crashed process probably left lock files behind. Check with
-   ``client.check_integrity(level=2)`` and remove them with ``client.clear_locks()``: see
-   :doc:`maintaining`.
+   other process is running, a crashed process probably left lock files behind. Remove them with
+   ``client.clear_locks()``: see :doc:`locks`.
+
+Reads fail with ``DekerLockError``, but nothing is writing
+   A process that crashed while writing a ``VArray`` probably left lock files behind. If no other
+   process is using the storage, remove them with ``client.clear_locks()``: see :doc:`locks`.
 
 Can several processes write to the same ``VArray``?
    Yes, as long as they write to different tiles. See :doc:`parallel_writing`.

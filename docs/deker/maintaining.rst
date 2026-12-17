@@ -83,10 +83,12 @@ Know the limits of the check:
 Recovering from a crashed process
 =================================
 
-A process that is killed while reading or writing can leave lock files behind, and later writes to
-the affected arrays then wait until they time out. ``check_integrity(level=2)`` reports such files,
-and ``client.clear_locks()`` removes them. Only run ``clear_locks()`` when no other process is
-using the storage: see :doc:`locks`.
+A process that is killed while reading or writing can leave lock files behind, which then block
+operations on the affected arrays: see :doc:`locks` for the details. ``client.clear_locks()``
+removes them. Only run it when no other process is using the storage.
+
+``check_integrity(level=2)`` reports lock files left behind by reads. A lock file left behind by a
+``VArray`` write, however, makes the check stop with ``DekerLockError`` instead of reporting it.
 
 
 Client properties

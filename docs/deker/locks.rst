@@ -67,8 +67,11 @@ Recovering from a crashed process
 =================================
 
 Read locks and ``VArray`` write locks are kept as small files next to the data. If a process is
-killed while it holds such a lock, the file stays, and writes to the affected arrays wait for it
-until they time out.
+killed while it holds such a lock, the file stays behind and keeps blocking the affected arrays:
+
+* after a read, writes to the array wait until they time out, then raise ``DekerLockError``;
+* after a ``VArray`` write, reads and ``Array`` writes of the affected tiles raise
+  ``DekerLockError`` at once, and ``VArray`` writes to them time out.
 
 When no other process is using the storage, remove these leftover lock files with
 ``clear_locks()``:
