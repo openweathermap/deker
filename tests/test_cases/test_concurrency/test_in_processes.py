@@ -396,7 +396,7 @@ class TestLocks:
             (np.index_exp[0:2, 1:3, 2:4], 100),  # shall be blocked
             (np.index_exp[2:3, 0:2, 0], 200),  # shall be blocked
             (np.index_exp[3, 2, 1], 300),  # shall be blocked
-            (np.index_exp[0:6, 0:6, 0:6], 400),  # shall be blocked
+            (np.index_exp[0:6, 0:6, 0:5], 400),  # shall be blocked
             (np.index_exp[:5, 3:, :], 500),  # shall be blocked
             (np.index_exp[8:, 8:, 8:], blocking_value),  # shall proceed as non-locked
         )
@@ -447,6 +447,7 @@ class TestLocks:
             raise
         finally:
             func_finished.set()
+            proc.join()
             try:
                 assert result.count(DekerLockError) == len(slices) - 1
                 check_data[blocking_slice].fill(blocking_value)

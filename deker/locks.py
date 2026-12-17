@@ -59,21 +59,37 @@ def _get_lock_filename(id_: str, lock_ext: LocksExtensions) -> str:
     return str(name + lock_ext.value)
 
 
+def _get_varray_lock_suffix() -> str:
+    """Get the ending of the name of the lock file that a VArray write of the current process puts next to an Array.
+
+    The PID follows the divider, so it is compared as a whole: a PID that only ends with the current one
+    gives a different ending.
+
+    :return: ``:<PID>.varraylock`` with the ID of the current process
+    """
+    return f"{META_DIVIDER}{os.getpid()}{LocksExtensions.varray_lock.value}"
+
+
 def _check_write_locks(dir_path: Path, id_: str) -> bool:
-    """Checks write locks from VArrays that differs from current.
+    """Check the lock files that VArray writes have put next to the Array.
+
+    A lock file of another process is never passed by, even when the current process has its own one
+    in the same directory. If its process is gone, the file shall be removed with ``Client.clear_locks``.
 
     :param dir_path: Dir where locks are stored (the one with hdf file)
     :param id_: Id of array
+    :return: ``True`` if the Array is locked by a VArray write of the current process, ``False`` if it is not locked
+    :raises DekerLockError: if the Array is locked by a VArray write of another process
     """
+    own_lock_suffix = _get_varray_lock_suffix()
+    is_locked_by_current_process = False
     for file in dir_path.iterdir():
-        # Skip lock from current process.
-        # Used when you have to read meta inside .update operation of varray
-        if file.name.endswith(f"{os.getpid()}{LocksExtensions.varray_lock.value}"):
-            return True
-        # If we've found another varray lock, that not from current process.
-        if file.name.endswith(LocksExtensions.varray_lock.value):  # type: ignore
+        if not file.name.endswith(LocksExtensions.varray_lock.value):
+            continue
+        if not file.name.endswith(own_lock_suffix):
             raise DekerLockError(f"Array {id_} is locked with {file.name}")
-    return False
+        is_locked_by_current_process = True
+    return is_locked_by_current_process
 
 
 class LockWithArrayMixin(Generic[T]):
@@ -289,9 +305,11 @@ class WriteVarrayLock(BaseLock):
         return path
 
     def check_locks_for_array_and_set_flock(self, filename: Path) -> Flock:
-        """Check if there is no read lock.
+        """Check that the Array is neither read nor written by a VArray of another process and lock it.
 
         :param filename: Path to file that should be flocked
+        :return: the lock that is set on the file
+        :raises DekerLockError: if the Array is locked
         """
         # Check read lock first
         array_id = filename.name.split(".")[0]
@@ -299,12 +317,15 @@ class WriteVarrayLock(BaseLock):
         for _ in filename.parent.rglob(glob_pattern):
             raise DekerLockError(f"Array {array_id} is locked")
 
+        # Check the lock files of VArray writes of other processes before any Array is changed
+        _check_write_locks(filename.parent, array_id)
+
         # Check write lock and set it
         lock = Flock(filename)
         lock.acquire()
 
         # Add flag that this array is locked by varray
-        open(f"{filename}:{os.getpid()}{LocksExtensions.varray_lock.value}", "w").close()
+        open(f"{filename}{_get_varray_lock_suffix()}", "w").close()
         return lock
 
     def check_arrays_locks(
@@ -379,9 +400,7 @@ class WriteVarrayLock(BaseLock):
         # Release array locks
         for lock, filename in self.locks:
             lock.release()
-            Path(f"{filename}:{os.getpid()}{LocksExtensions.varray_lock.value}").unlink(
-                missing_ok=True
-            )
+            Path(f"{filename}{_get_varray_lock_suffix()}").unlink(missing_ok=True)
         super().release()
 
     def acquire(self, path: Path | None) -> None:
