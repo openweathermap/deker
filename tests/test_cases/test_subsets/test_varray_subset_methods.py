@@ -4,6 +4,7 @@ import traceback
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from random import randint
 
 import hdf5plugin
@@ -13,6 +14,7 @@ import pytest
 from deker_local_adapters import HDF5CompressionOpts, HDF5Options
 
 from tests.parameters.index_exp_params import valid_index_exp_params
+from tests.parameters.uri import embedded_uri
 
 from deker.arrays import VArray
 from deker.client import Client
@@ -23,6 +25,215 @@ from deker.subset import VSubset
 from deker.types.private.classes import ArrayPosition
 from deker.types.private.typings import Slice
 from deker.types.public.classes import Scale
+
+# The VArray of the tests has 10 x 10 x 10 cells and is kept in 8 Arrays of 5 x 5 x 5 cells
+ARRAYS_IN_VARRAY = 8
+
+# Bounds of a VSubset to clear and the number of the Arrays that this VSubset covers entirely
+CLEARED_BOUNDS = [
+    pytest.param(np.index_exp[:], 8, id="whole VArray"),
+    pytest.param(np.index_exp[:5], 4, id="4 Arrays entirely"),
+    pytest.param(np.index_exp[:5, :5, :5], 1, id="1 Array entirely"),
+    pytest.param(np.index_exp[:6], 4, id="4 Arrays entirely and 4 partly"),
+    pytest.param(np.index_exp[1:4, 1:4, 1:4], 0, id="1 Array partly"),
+    pytest.param(np.index_exp[2:8, 2:8, 2:8], 0, id="8 Arrays partly"),
+]
+
+
+def array_files(varray: VArray) -> list[Path]:
+    """Returns the files of the Arrays in the collection of the VArray.
+
+    :param varray: VArray object
+    """
+    adapter = varray._VArray__array_adapter
+    directory = varray._VArray__collection.path / adapter.ctx.config.array_data_directory
+    return sorted(directory.rglob(f"*{adapter.file_ext}"))
+
+
+def count_array_files(varray: VArray) -> int:
+    """Returns the number of the files of the Arrays in the collection of the VArray.
+
+    :param varray: VArray object
+    """
+    return len(array_files(varray))
+
+
+class TestVSubsetClearReclaimsSpace:
+    """Tests of what a clear of a VSubset does to the Arrays that the VSubset covers entirely."""
+
+    @pytest.mark.parametrize(("bounds", "covered_entirely"), CLEARED_BOUNDS)
+    @pytest.mark.parametrize(
+        "client_arguments",
+        [
+            pytest.param({}, id="by default"),
+            pytest.param({"auto_reclaim_space": True}, id="turned on"),
+        ],
+    )
+    def test_clear_deletes_arrays_covered_entirely(
+        self,
+        root_path: Path,
+        inserted_varray: VArray,
+        array_data: np.ndarray,
+        client_arguments: dict,
+        bounds: Slice,
+        covered_entirely: int,
+    ):
+        """Tests that with the automatic removal a clear deletes the files of the Arrays that it covers entirely.
+
+        :param root_path: path to directory with collections
+        :param inserted_varray: VArray with data
+        :param array_data: data of the VArray
+        :param client_arguments: arguments of the client that turn the automatic removal on
+        :param bounds: bounds of the VSubset
+        :param covered_entirely: number of the Arrays that the VSubset covers entirely
+        """
+        expected = array_data.copy()
+        expected[bounds] = np.nan
+        with Client(str(embedded_uri(root_path)), loglevel="ERROR", **client_arguments) as client:
+            collection = client.get_collection(inserted_varray.collection)
+            varray = collection.filter({"id": inserted_varray.id}).last()
+
+            varray[bounds].clear()
+
+            assert count_array_files(varray) == ARRAYS_IN_VARRAY - covered_entirely
+            assert np.array_equal(varray[:].read(), expected, equal_nan=True)
+
+    @pytest.mark.parametrize(("bounds", "covered_entirely"), CLEARED_BOUNDS)
+    def test_clear_keeps_arrays_covered_entirely_without_auto_reclaim(
+        self,
+        client_without_auto_reclaim: Client,
+        inserted_varray: VArray,
+        array_data: np.ndarray,
+        bounds: Slice,
+        covered_entirely: int,
+    ):
+        """Tests that without the automatic removal a clear keeps the file of every Array and empties its cells.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param inserted_varray: VArray with data
+        :param array_data: data of the VArray
+        :param bounds: bounds of the VSubset
+        :param covered_entirely: number of the Arrays that the VSubset covers entirely
+        """
+        collection = client_without_auto_reclaim.get_collection(inserted_varray.collection)
+        varray = collection.filter({"id": inserted_varray.id}).last()
+        expected = array_data.copy()
+        expected[bounds] = np.nan
+        files_before = array_files(varray)
+        assert len(files_before) == ARRAYS_IN_VARRAY
+
+        varray[bounds].clear()
+
+        assert array_files(varray) == files_before
+        assert sum(1 for _ in collection.arrays) == ARRAYS_IN_VARRAY
+        assert np.array_equal(varray[:].read(), expected, equal_nan=True)
+
+    @pytest.mark.parametrize(("bounds", "covered_entirely"), CLEARED_BOUNDS)
+    def test_cleared_arrays_take_new_data_without_auto_reclaim(
+        self,
+        client_without_auto_reclaim: Client,
+        inserted_varray: VArray,
+        array_data: np.ndarray,
+        bounds: Slice,
+        covered_entirely: int,
+    ):
+        """Tests that the Arrays that are kept after a clear are written again without new files.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param inserted_varray: VArray with data
+        :param array_data: data of the VArray
+        :param bounds: bounds of the VSubset
+        :param covered_entirely: number of the Arrays that the VSubset covers entirely
+        """
+        collection = client_without_auto_reclaim.get_collection(inserted_varray.collection)
+        varray = collection.filter({"id": inserted_varray.id}).last()
+        files_before = array_files(varray)
+        varray[bounds].clear()
+
+        varray[:].update(array_data + 1)
+
+        assert array_files(varray) == files_before
+        assert np.array_equal(varray[:].read(), array_data + 1)
+
+    @pytest.mark.parametrize(("bounds", "covered_entirely"), CLEARED_BOUNDS)
+    def test_clear_follows_setting_of_its_own_client(
+        self,
+        client_without_auto_reclaim: Client,
+        inserted_varray: VArray,
+        bounds: Slice,
+        covered_entirely: int,
+    ):
+        """Tests that two clients of one storage clear a VArray each by its own setting.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param inserted_varray: VArray with data, which belongs to a client with the automatic removal
+        :param bounds: bounds of the VSubset
+        :param covered_entirely: number of the Arrays that the VSubset covers entirely
+        """
+        collection = client_without_auto_reclaim.get_collection(inserted_varray.collection)
+        kept_varray = collection.filter({"id": inserted_varray.id}).last()
+
+        kept_varray[bounds].clear()
+        assert count_array_files(inserted_varray) == ARRAYS_IN_VARRAY
+
+        inserted_varray[bounds].clear()
+        assert count_array_files(inserted_varray) == ARRAYS_IN_VARRAY - covered_entirely
+
+        kept_varray[bounds].clear()
+        assert count_array_files(inserted_varray) == ARRAYS_IN_VARRAY - covered_entirely
+
+    @pytest.mark.parametrize(("bounds", "covered_entirely"), CLEARED_BOUNDS)
+    def test_clear_creates_no_arrays_without_auto_reclaim(
+        self,
+        client_without_auto_reclaim: Client,
+        varray_collection: Collection,
+        array_data: np.ndarray,
+        bounds: Slice,
+        covered_entirely: int,
+    ):
+        """Tests that without the automatic removal a clear keeps the only Array of a VArray and creates no others.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param varray_collection: Collection of VArrays
+        :param array_data: data of a whole VArray
+        :param bounds: bounds of the VSubset
+        :param covered_entirely: number of the Arrays that the VSubset would cover entirely in a full VArray
+        """
+        collection = client_without_auto_reclaim.get_collection(varray_collection.name)
+        varray = collection.create()
+        written_bounds = np.index_exp[:5, :5, :5]
+        varray[written_bounds].update(array_data[written_bounds])
+        expected = np.full(array_data.shape, np.nan)
+        expected[written_bounds] = array_data[written_bounds]
+        expected[bounds] = np.nan
+
+        varray[bounds].clear()
+
+        assert count_array_files(varray) == 1
+        assert np.array_equal(varray[:].read(), expected, equal_nan=True)
+
+    @pytest.mark.parametrize(("bounds", "covered_entirely"), CLEARED_BOUNDS)
+    def test_clear_of_varray_without_data_creates_no_arrays_without_auto_reclaim(
+        self,
+        client_without_auto_reclaim: Client,
+        varray_collection: Collection,
+        bounds: Slice,
+        covered_entirely: int,
+    ):
+        """Tests that without the automatic removal a clear of a VArray that has no data creates no Arrays.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param varray_collection: Collection of VArrays
+        :param bounds: bounds of the VSubset
+        :param covered_entirely: number of the Arrays that the VSubset would cover entirely in a full VArray
+        """
+        collection = client_without_auto_reclaim.get_collection(varray_collection.name)
+        varray = collection.create()
+
+        varray[bounds].clear()
+
+        assert count_array_files(varray) == 0
+        assert np.isnan(varray[:].read()).all()
 
 
 class TestVArraySubset:

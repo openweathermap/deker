@@ -413,6 +413,51 @@ class TestCollectionMethods:
         assert str(array_collection) == array_collection.name
 
 
+class TestCollectionWithoutAutoReclaim:
+    """Tests of the deletion on demand in a collection of a client that removes nothing by itself."""
+
+    def test_delete_collection_without_auto_reclaim(
+        self, client_without_auto_reclaim: Client, array_schema: ArraySchema, name: str
+    ):
+        """Tests that a collection is deleted with its Arrays.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param array_schema: schema of the collection
+        :param name: name of the collection
+        """
+        collection = client_without_auto_reclaim.create_collection(name, array_schema)
+        collection.create()
+        path = collection.path
+        assert list(path.rglob("*.hdf5"))
+
+        collection.delete()
+
+        assert not path.exists()
+        assert client_without_auto_reclaim.get_collection(name) is None
+
+    def test_clear_collection_without_auto_reclaim(
+        self, client_without_auto_reclaim: Client, array_schema: ArraySchema, name: str
+    ):
+        """Tests that a collection is cleared of its Arrays and stays in the storage.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param array_schema: schema of the collection
+        :param name: name of the collection
+        """
+        collection = client_without_auto_reclaim.create_collection(name, array_schema)
+        try:
+            collection.create()
+            assert list(collection.path.rglob("*.hdf5"))
+
+            collection.clear()
+
+            assert not list(collection.path.rglob("*.hdf5"))
+            assert sum(1 for _ in collection.arrays) == 0
+            assert client_without_auto_reclaim.get_collection(name) is not None
+        finally:
+            collection.delete()
+
+
 class TestCollectionIterator:
     def test_adapter_iter_anext(self, array_collection: Collection):
         """Tests adapter iteration over all the arrays in collection."""
