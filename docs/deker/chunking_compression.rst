@@ -144,5 +144,5 @@ The ``hdf5plugin`` package, installed with DEKER, adds many more filters, such a
 See the `hdf5plugin documentation`_ for all filters and their options, and the
 `h5py filter pipeline`_ for how filters are applied.
 
-.. _hdf5plugin documentation: http://www.silx.org/doc/hdf5plugin/latest/
+.. _hdf5plugin documentation: https://hdf5plugin.readthedocs.io/en/stable/
 .. _h5py filter pipeline: https://docs.h5py.org/en/stable/high/dataset.html#filter-pipeline

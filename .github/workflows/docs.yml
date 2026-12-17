@@ -1,0 +1,112 @@
+name: docs
+
+# Checks the documentation of pull requests: style (doc8), a strict Sphinx build whose HTML is
+# uploaded for review, and external links. The code examples of the documentation are run by
+# tests/test_cases/test_docs in the test workflow. Links are also checked every week, since
+# external sites change without a pull request.
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "deker/**"
+      - "README.md"
+      - "pyproject.toml"
+      - "poetry.lock"
+      - ".github/workflows/docs.yml"
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+env:
+  # Python 3.10 resolves to Sphinx 8 in poetry.lock; enum_tools does not support Sphinx 9 yet.
+  PYTHON_VERSION: "3.10"
+
+jobs:
+  build:
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install poetry
+        uses: snok/install-poetry@v1.4.2
+        with:
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Load virtual environment
+        id: venv
+        uses: actions/cache@v6
+        with:
+          path: .venv
+          key: ${{ runner.os }}-venv-${{ env.PYTHON_VERSION }}-${{ hashFiles('pyproject.toml', 'poetry.lock') }}
+
+      - name: Install dependencies
+        if: ${{ steps.venv.outputs.cache-hit != 'true' }}
+        run: poetry install --no-interaction
+
+      - name: Check style
+        run: |
+          source .venv/bin/activate
+          doc8 --config pyproject.toml docs/deker docs/index.rst
+
+      - name: Build HTML, failing on any warning
+        run: |
+          source .venv/bin/activate
+          sphinx-build -W --keep-going -b html docs docs/_build/html
+
+      - name: Upload HTML for review
+        uses: actions/upload-artifact@v7
+        with:
+          name: docs-html
+          path: docs/_build/html
+
+  linkcheck:
+    runs-on: ubuntu-26.04
+    # External sites are sometimes down: report broken links on pull requests without blocking
+    # them. The weekly run fails, so that broken links get noticed.
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install poetry
+        uses: snok/install-poetry@v1.4.2
+        with:
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Load virtual environment
+        id: venv
+        uses: actions/cache@v6
+        with:
+          path: .venv
+          key: ${{ runner.os }}-venv-${{ env.PYTHON_VERSION }}-${{ hashFiles('pyproject.toml', 'poetry.lock') }}
+
+      - name: Install dependencies
+        if: ${{ steps.venv.outputs.cache-hit != 'true' }}
+        run: poetry install --no-interaction
+
+      - name: Check links
+        run: |
+          source .venv/bin/activate
+          sphinx-build -b linkcheck docs docs/_build/linkcheck
+
+      - name: Upload link report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: docs-linkcheck
+          path: docs/_build/linkcheck/output.*
