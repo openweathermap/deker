@@ -25,6 +25,8 @@ Requirements
    Python 3.9, install ``deker<1.2``.
 
 
+.. _apple-silicon:
+
 Apple silicon
 -------------
 

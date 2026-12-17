@@ -79,7 +79,8 @@ See the `httpx client documentation`_ for all settings.
 Errors
 ======
 
-Besides the usual DEKER errors, the server adapters raise these:
+Besides the usual DEKER errors, the server adapters raise these, from
+``deker_server_adapters.errors``:
 
 .. py:exception:: DekerServerError(response: Response, message: str)
 
@@ -118,3 +119,34 @@ Besides the usual DEKER errors, the server adapters raise these:
    Bases: ``DekerBaseRateLimitError``
 
    Raised when a requested subset exceeds the user's quota of data points.
+
+When the server runs as a cluster, these errors can also occur:
+
+.. py:exception:: DekerClusterError
+
+   Bases: ``DekerServerError``
+
+   Raised when the cluster configuration is invalid: no leader node was found, or a server listed
+   in the URI did not answer in cluster mode.
+
+.. py:exception:: InvalidConfigHash
+
+   Bases: ``DekerBaseApplicationError``
+
+   Raised when the cluster configuration changed during a request. The client has already loaded
+   the new configuration, so retrying the operation usually succeeds.
+
+.. py:exception:: FilteringByIdInClusterIsForbidden
+
+   Bases: ``DekerBaseApplicationError``
+
+   Raised by ``filter({"id": ...})`` in a cluster, for a collection with primary attributes. The
+   cluster places arrays by their primary attributes, so it cannot find them by ID: filter by the
+   primary attributes instead.
+
+.. py:exception:: HashRingError
+
+   Bases: ``DekerBaseApplicationError``
+
+   Raised when the client cannot find which node holds an array. This points to a problem in the
+   cluster configuration.

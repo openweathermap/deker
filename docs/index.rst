@@ -5,6 +5,7 @@
    Installation <deker/installation>
    Quickstart <deker/quickstart>
    Core Concepts <deker/concepts>
+   Tutorial: Writing in Parallel <deker/parallel_writing>
 
 .. toctree::
    :hidden:
@@ -18,6 +19,7 @@
    Reading and Writing Data <deker/reading_writing>
    Concurrency and Locks <deker/locks>
    Chunking and Compression <deker/chunking_compression>
+   Maintaining a Storage <deker/maintaining>
    Interactive Shell <deker/shell>
    Connecting to a Server <deker/connecting_to_server>
 
@@ -27,6 +29,8 @@
 
    Client Options <deker/client_options>
    Data Types <deker/data_types>
+   Errors <deker/errors>
+   FAQ and Troubleshooting <deker/faq>
    Glossary <deker/glossary>
    DEKER Tools <deker/tools>
    DEKER API <deker/api/modules>
@@ -113,7 +117,10 @@ Where to start
    and laziness. Read this before designing your own schema.
 #. The **User Guide**, from :doc:`deker/dimensions` to :doc:`deker/locks`: every option in
    depth, built around one worked example.
-#. :doc:`deker/client_options` and :doc:`deker/data_types`: reference tables.
+#. :doc:`deker/parallel_writing`: fill a large virtual array from several processes.
+#. :doc:`deker/client_options`, :doc:`deker/data_types` and :doc:`deker/errors`: reference
+   tables.
+#. :doc:`deker/faq`: fixes for common problems.
 #. :doc:`deker/glossary`: look up any term.
 
 
