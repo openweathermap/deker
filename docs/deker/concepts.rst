@@ -90,7 +90,7 @@ You define a schema with *schema* classes (``DimensionSchema``, ``TimeDimensionS
 built from them: ``array.dimensions`` returns ``Dimension`` and ``TimeDimension`` objects, which
 know their actual values, for example the real start time of this particular array.
 
-All details: :doc:`collection_schema`.
+All details: :doc:`dimensions`, :doc:`attributes` and :doc:`arrays_and_varrays`.
 
 
 Array and VArray
@@ -160,7 +160,7 @@ are described by two kinds of attributes, both declared in the schema:
      - No
 
 .. [#] Except a ``datetime`` custom attribute that a time dimension uses as its start value
-   (see :doc:`collection_schema`).
+   (see :doc:`attributes`).
 
 You find an array in a collection in one of two ways:
 
@@ -261,8 +261,9 @@ single value from. For example, if you usually read all weather layers for one p
 dimensions as ``(time, lat, lon, layer)``. If you usually read a whole map of one layer, order
 them as ``(time, layer, lat, lon)``.
 
-:doc:`HDF5 chunking <fine_tuning>` changes how data is laid out inside a file, and can be tuned
-for your read pattern as well.
+:doc:`HDF5 chunking <chunking_compression>` changes how data is laid out inside a file, and can be
+tuned for your read pattern as well. More examples: :ref:`Choosing the dimension order
+<dimension-order>`.
 
 
 Empty cells and fill values

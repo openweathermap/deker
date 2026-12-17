@@ -10,20 +10,27 @@
    :hidden:
    :caption: User Guide
 
-   Collection Schema <deker/collection_schema>
-   Data Access <deker/data_access>
-   Fine Tuning <deker/fine_tuning>
+   Dimensions <deker/dimensions>
+   Attributes <deker/attributes>
+   Array and VArray <deker/arrays_and_varrays>
+   Storage and Collections <deker/collections>
+   Creating and Finding Arrays <deker/arrays>
+   Reading and Writing Data <deker/reading_writing>
+   Concurrency and Locks <deker/locks>
+   Chunking and Compression <deker/chunking_compression>
    Interactive Shell <deker/shell>
-   Connecting to Server <deker/connecting_to_server>
-   DEKER™ Tools <deker/tools>
+   Connecting to a Server <deker/connecting_to_server>
 
 .. toctree::
    :hidden:
    :caption: Reference
 
+   Client Options <deker/client_options>
+   Data Types <deker/data_types>
    Glossary <deker/glossary>
-   DEKER™ API <deker/api/modules>
-   DEKER™ Tools API <deker/api/deker_tools/modules>
+   DEKER Tools <deker/tools>
+   DEKER API <deker/api/modules>
+   DEKER Tools API <deker/api/deker_tools/modules>
 
 .. toctree::
    :hidden:
@@ -41,7 +48,7 @@ What is DEKER™?
    :align: right
    :scale: 50%
 
-DEKER™ is a pure Python storage engine for large collections of multidimensional arrays, scaling
+DEKER is a pure Python storage engine for large collections of multidimensional arrays, scaling
 to petabytes and built for highly parallel access.
 
 You describe your arrays once, with named dimensions, coordinates and attributes. Then you store
@@ -104,8 +111,9 @@ Where to start
 #. :doc:`deker/quickstart`: store, read and find your first array in ten minutes.
 #. :doc:`deker/concepts`: understand collections, arrays and virtual arrays, attributes, indexing
    and laziness. Read this before designing your own schema.
-#. :doc:`deker/collection_schema` and :doc:`deker/data_access`: every option in depth, with a
-   complete worked example.
+#. The **User Guide**, from :doc:`deker/dimensions` to :doc:`deker/locks`: every option in
+   depth, built around one worked example.
+#. :doc:`deker/client_options` and :doc:`deker/data_types`: reference tables.
 #. :doc:`deker/glossary`: look up any term.
 
 
@@ -115,23 +123,24 @@ Features
 * **Open source** under GPL 3.0
 * Scalable storage of huge virtual arrays via **tiling**
 * **Parallel processing** of virtual array tiles
-* Own **locking** mechanism enabling arrays parallel read and write
+* Own **locking** mechanism for safe parallel reads and writes
 * Array level **metadata attributes**
-* **Fancy data slicing** using timestamps and named labels
-* Support for industry standard NumPy_ and Xarray_
-* Storage level data **compression and chunking** (via HDF5)
+* **Selection by coordinates, labels and dates**, not only by position
+* Support for NumPy_ and Xarray_
+* Storage level **compression and chunking**, via HDF5
 
 .. _NumPy: https://numpy.org/doc/stable/
 .. _Xarray: https://docs.xarray.dev/en/stable/
 
 
-Code and Documentation
-======================
+Source code
+===========
 
-Open source implementation of DEKER™ storage engine is published at
+DEKER is open source. Its code is published on GitHub:
 
-  * https://github.com/openweathermap/deker
+* https://github.com/openweathermap/deker: DEKER
+* https://github.com/openweathermap/deker-local-adapters: local storage
+* https://github.com/openweathermap/deker-server-adapters: DEKER server connection
+* https://github.com/openweathermap/deker-tools: DEKER Tools
 
-API documentation and tutorials for the current release could be found at
-
-  * https://docs.deker.io
+This documentation is published at https://docs.deker.io.

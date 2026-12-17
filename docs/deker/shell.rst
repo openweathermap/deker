@@ -2,56 +2,62 @@
 Interactive Shell
 *****************
 
-Interactive shell is a convenient Python REPL interface that allows you to manage, query and modify
-data in your DEKER™ storage.
-
-.. note:: DEKER™ shell is based on amazing ptpython_ - a better Python REPL
+The DEKER shell is a Python REPL connected to a storage, for exploring, querying and changing data
+interactively. It is based on ptpython_.
 
 .. _ptpython: https://github.com/prompt-toolkit/ptpython
 
-Features
-========
-
-* Autocompletion
-* Syntax highlighting
-* ``client`` and ``collections`` variables initialized at start
-* Shortcut ``use`` function to change current ``collection``
-* Imported at start: ``numpy`` as ``np``, ``datetime`` and all ``deker`` public classes
-* Running ``asyncio`` loop (thus, enabling you to use ``async`` and ``await``)
-* All the ``ptpython`` features
+The shell is an optional package: install it with ``pip install deker[shell]`` (see
+:doc:`installation`).
 
 
-Start
-=====
+Starting the shell
+==================
 
-Once installed, open your terminal and run the shell providing path to DEKER™ storage via command
-line parameter (in this case it would be ``/tmp/deker-data``)::
+Run ``deker`` with the URI of a storage:
 
-    deker file:///tmp/deker-data
+.. code-block:: bash
 
-Examples
-========
+   deker file:///tmp/deker
 
-Using global collection variable:
+You can also run a Python script with the same setup:
 
-.. image:: images/shell_collection.png
+.. code-block:: bash
 
-Creating a new collection:
+   deker my_script.py
 
-.. image:: images/shell_highlight.png
 
-REPL menu (called with ``F2``):
+What is available
+=================
 
-.. image:: images/shell_menu.png
-   :scale: 45%
+When the shell starts, it:
 
-Interface
-=========
+* creates a ``Client`` for the storage, as ``client``;
+* lists the names of its collections, as ``collections``;
+* imports all public DEKER classes, ``numpy`` as ``np``, and ``datetime``;
+* runs an ``asyncio`` event loop, so you can use ``async`` and ``await``.
 
-Imported DEKER™ Classes
-------------------------
+It also has autocompletion, syntax highlighting and all other ptpython features.
 
-Basic storage access and management classes:
+Variables
+---------
+
+* ``client``: the ``Client`` connected to the storage
+* ``collections``: the names of the storage's collections
+* ``collection``: the current collection, set with ``use()``
+* ``np``: the ``numpy`` module
+* ``datetime``: the ``datetime`` module
+
+Functions
+---------
+
+* ``use("collection_name")``: gets a collection from the client and stores it in ``collection``
+* ``get_global_coll_variable()``: returns ``collection``
+
+Classes
+-------
+
+Storage and data access:
 
 * :class:`Client <deker.client.Client>`
 * :class:`Collection <deker.collection.Collection>`
@@ -60,7 +66,7 @@ Basic storage access and management classes:
 * :class:`Subset <deker.subset.Subset>`
 * :class:`VSubset <deker.subset.VSubset>`
 
-Collection schema related:
+Schemas:
 
 * :class:`DimensionSchema <deker.schemas.DimensionSchema>`
 * :class:`TimeDimensionSchema <deker.schemas.TimeDimensionSchema>`
@@ -69,29 +75,25 @@ Collection schema related:
 * :class:`AttributeSchema <deker.schemas.AttributeSchema>`
 * :class:`Scale <deker.types.public.classes.Scale>`
 
-Physical storage (HDF5) level options:
+HDF5 storage options:
 
 * :class:`HDF5Options <deker_local_adapters.storage_adapters.hdf5.hdf5_options.HDF5Options>`
 * :class:`HDF5CompressionOpts
   <deker_local_adapters.storage_adapters.hdf5.hdf5_options.HDF5CompressionOpts>`
 
-Preset Variables
-----------------
 
-* ``client``: Client (registry of collections) instance, connected to the uri-database
-* ``collections``: list of Client collections names
-* ``collection``: global default collection variable, set by use("coll_name") method;
-* ``np``: numpy library
-* ``datetime``: datetime library
+Screenshots
+===========
 
-Functions
----------
+Using the ``collection`` variable:
 
-* ``use("collection_name")``: gets collection from client and saves it to ``collection`` variable
-* ``get_global_coll_variable()``: returns ``collection`` global variable
+.. image:: images/shell_collection.png
 
-Miscellaneous
---------------
-You can also run an isolated Python script with::
+Creating a new collection:
 
-   deker my_python_script.py
+.. image:: images/shell_highlight.png
+
+The menu, opened with ``F2``:
+
+.. image:: images/shell_menu.png
+   :scale: 45%

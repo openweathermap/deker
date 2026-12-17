@@ -30,7 +30,7 @@ Glossary
    Chunk
       An HDF5 storage unit inside one file. Chunking and compression are set per collection with
       ``HDF5Options``. Not to be confused with a :term:`tile`, which is a separate file. See
-      :doc:`fine_tuning`.
+      :doc:`chunking_compression`.
 
    Client
       The entry point to a storage, opened with a :term:`URI`. Creates, gets and deletes

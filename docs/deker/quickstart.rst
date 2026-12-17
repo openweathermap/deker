@@ -62,17 +62,20 @@ the local disk, which is created if it does not exist:
 
 .. code-block:: python
 
-   with Client("file:///tmp/deker-quickstart") as client:
-       collection = client.get_collection("temperature")
-       if collection is None:
-           collection = client.create_collection("temperature", schema)
-       print(collection)  # temperature
+   client = Client("file:///tmp/deker-quickstart")
+
+   collection = client.get_collection("temperature")
+   if collection is None:
+       collection = client.create_collection("temperature", schema)
+   print(collection)  # temperature
 
 ``get_collection()`` returns ``None`` when the collection does not exist, and
 ``create_collection()`` raises ``DekerCollectionAlreadyExistsError`` when it does. Checking first
 makes the script safe to run twice.
 
-The rest of the steps run inside the same ``with`` block.
+The client stays open until you call ``client.close()``. In scripts, you can also use it as a
+context manager, ``with Client(...) as client:``, which closes it for you, as in
+`The whole script`_ below.
 
 
 Step 3: Create an array
@@ -150,6 +153,7 @@ Step 7: Clean up
 .. code-block:: python
 
    collection.delete()  # removes the collection, its arrays and their data
+   client.close()
 
 
 The whole script
@@ -198,6 +202,6 @@ Next steps
 
 * :doc:`concepts` explains the model behind these steps: collections, arrays and virtual
   arrays, attributes, indexing and laziness.
-* :doc:`collection_schema` covers every schema option, including time dimensions, labels and
-  virtual arrays for data too large for one file.
-* :doc:`data_access` covers reading, writing, filtering and locking in depth.
+* The User Guide covers every option in depth: :doc:`dimensions`, :doc:`attributes` and
+  :doc:`arrays_and_varrays` for designing a schema, then :doc:`collections`, :doc:`arrays` and
+  :doc:`reading_writing` for working with data.

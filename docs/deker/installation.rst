@@ -2,134 +2,78 @@
 Installation
 ************
 
+Install DEKER from PyPI:
 
-DEKER™
-=======
+.. code-block:: bash
 
-DEKER™ was developed and tested on x86_64 Linux and both x86_64 and Apple silicon macOS, and known
-to be running in production environments on x86_64 Linux servers.
+   pip install deker
+
+This installs everything you need to work with a local storage. Optional packages add xarray
+support, a connection to DEKER servers and an interactive shell: see `Optional packages`_.
+
+
+Requirements
+============
+
+* **Python** 3.10 to 3.14.
+* **Linux or macOS.** DEKER relies on POSIX file locks. It is developed and tested on x86_64 Linux
+  and on macOS, and runs in production on x86_64 Linux servers.
 
 .. note::
-   Minimal Python version for DEKER™ is ``3.10``. Supported versions are ``3.10`` - ``3.14``.
+   DEKER 1.2.0 and later do not support Python 3.9, and neither do ``deker-tools``,
+   ``deker-local-adapters``, ``deker-server-adapters`` and ``deker-shell`` 1.2.0 and later. On
+   Python 3.9, install ``deker<1.2``.
 
-.. warning::
-   Python ``3.9`` is not supported since DEKER™ ``1.2.0`` (the same applies to ``deker-tools``,
-   ``deker-local-adapters``, ``deker-server-adapters`` and ``deker-shell`` ``1.2.0``). If you are on
-   Python ``3.9``, use ``deker<1.2``.
 
-.. attention::
-   DEKER™ supports the extended precision NumPy types ``numpy.float128`` and ``numpy.complex256``,
-   which are not available in NumPy builds for macOS on arm64. So if you want to use DEKER™ library
-   on Apple silicon (M series CPU), you have to install x86_64 version of Python and run it with the
-   Rosetta_ x86_64 to arm64 dynamic binary translator.
+Apple silicon
+-------------
 
-   You may use the following guide_ to install x86_64 version of Python and then switch to that
-   version in your DEKER™ project using ``pyenv`` and install DEKER™ package as usual.
+DEKER supports the extended precision types ``numpy.float128`` and ``numpy.complex256``, which
+NumPy does not provide on Apple silicon (M series) Macs. There, DEKER needs an x86_64 build of
+Python, running under the Rosetta_ translator.
+
+To set this up, install an x86_64 Python, for example with ``pyenv`` as described in this guide_,
+use it for your project, then install DEKER as usual.
 
 .. _Rosetta: https://developer.apple.com/documentation/apple-silicon/about-the-rosetta-translation-environment
 .. _guide: https://sixty-north.com/blog/pyenv-apple-silicon.html
 
 
-Dependencies
-------------
-
-DEKER™ depends on the following third-party packages:
-
-    * ``numpy`` >= 1.26 (NumPy 2 is supported)
-    * ``attrs`` >= 23.1.0
-    * ``tqdm`` >= 4.64.1
-    * ``psutil`` >= 5.9.5
-    * ``h5py`` >= 3.11
-    * ``hdf5plugin`` >= 4.0.1
-
-Also please note that for flexibility few internal DEKER™ components are published as separate
-packages:
-
-    * ``deker-local-adapters``
-    * ``deker-server-adapters``
-    * ``deker-tools``
-
-To install DEKER™ run:
-
-.. code-block:: bash
-
-    pip install deker
-
-
-Optional Packages
------------------
-
-DEKER™ also supports output of its data as Xarray_ via the following package:
-
-    * ``xarray`` >= 2024.6.0
-
-To install it with ``xarray`` optional dependency:
-
-.. code-block:: bash
-
-    pip install deker[xarray]
-
-.. _Xarray: https://docs.xarray.dev/en/stable/getting-started-guide/installing.html
-
-DEKER™ Tools
-=============
-
-``deker-tools`` is an out-of-box battery which provides several useful tools and utilities to work
-with DEKER™ data. You may find this package useful in your projects, even if they are not related
-to DEKER™.
-
-To install DEKER™ tools package, run:
-
-.. code-block:: bash
-
-    pip install deker-tools
-
-
-Interactive Shell
+Optional packages
 =================
 
-``deker-shell`` is an interactive environment that enables you to manage and access DEKER™ storage
-in a convenient way. It requires ``deker`` package to be installed **manually** before use as
-described above.
+Install optional packages as extras of ``deker``:
 
-To install interactive shell package, run:
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
 
-.. code-block:: bash
+   * - Command
+     - Adds
+   * - ``pip install deker[xarray]``
+     - ``xarray``, to read data as ``xarray.DataArray``: see :ref:`Reading as xarray
+       <reading-as-xarray>`
+   * - ``pip install deker[server-adapters]``
+     - ``deker-server-adapters``, to connect to a DEKER server over HTTP: see
+       :doc:`connecting_to_server`
+   * - ``pip install deker[shell]``
+     - ``deker-shell``, an interactive shell for exploring a storage: see :doc:`shell`
+   * - ``pip install deker[all]``
+     - All of the above
 
-    pip install deker deker-shell
-
-Or you can install it alongside with DEKER™ by:
-
-.. code-block:: bash
-
-    pip install deker[shell]
-
-
-Server Adapters
-===============
-.. _plugin: connecting_to_server.html
-
-It is an original OpenWeather plugin_, based on `httpx <https://www.python-httpx.org/>`_
-with HTTP 2.0 support, that allows your local client to communicate with remote OpenWeather
-public server instances of DEKER™.
-
-If you don't have DEKER™ yet, run
-
-.. code-block:: bash
-
-    pip install deker[server-adapters]
-
-If you have already installed DEKER™, you can simply install plugin to use it by:
-
-.. code-block:: bash
-
-    pip install deker-server-adapters
+If DEKER is already installed, you can also install these packages on their own, such as
+``pip install deker-server-adapters``.
 
 
-Install All at Once
-====================
-You can install all the above mentioned options at once by:
+What gets installed
+===================
 
-.. code-block:: bash
+Besides DEKER itself, ``pip install deker`` installs:
 
-    pip install deker[all]
+* ``deker-local-adapters``, the storage for ``file://`` URIs, with ``h5py`` and ``hdf5plugin``
+  for HDF5 files;
+* ``deker-tools``, utility functions used by DEKER, which you can also use in your own code: see
+  :doc:`tools`;
+* ``numpy``, ``attrs``, ``typing-extensions``, ``tqdm`` and ``psutil``.
+
+NumPy 1.26 and later are supported, including NumPy 2.
