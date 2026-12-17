@@ -282,6 +282,47 @@ class TestDataManagerMethods:
         with pytest.raises(NotImplementedError):
             collection_manager_with_attributes.filter({"extra": 12}).last()
 
+    @pytest.mark.parametrize(
+        ("filters", "message"),
+        [
+            (
+                {"model": "gfs"},
+                "Filtering requires all primary attributes or the id; missing: run",
+            ),
+            (
+                {"run": 0},
+                "Filtering requires all primary attributes or the id; missing: model",
+            ),
+            ({"source": "noaa"}, "Filtering by non primary attributes is not implemented yet"),
+            (
+                {"model": "gfs", "source": "noaa"},
+                "Filtering by non primary attributes is not implemented yet",
+            ),
+        ],
+    )
+    def test_filter_error_names_missing_primary_attributes(
+        self, client: Client, filters: dict, message: str
+    ):
+        """Tests if filtering by some of the primary attributes names the missing ones."""
+        schema = ArraySchema(
+            dimensions=[DimensionSchema(name="x", size=4)],
+            dtype=float,
+            attributes=[
+                AttributeSchema(name="model", dtype=str, primary=True),
+                AttributeSchema(name="run", dtype=int, primary=True),
+                AttributeSchema(name="source", dtype=str, primary=False),
+            ],
+        )
+        collection = client.create_collection("filter_missing_primary", schema)
+        try:
+            collection.create({"model": "gfs", "run": 0}, {"source": "noaa"})
+            with pytest.raises(NotImplementedError) as error:
+                collection.filter(filters).first()
+            assert str(error.value) == message
+            assert collection.filter({"model": "gfs", "run": 0}).first() is not None
+        finally:
+            collection.delete()
+
 
 class TestDataManagerMethodsVArray:
     @pytest.mark.parametrize("varray_params", [{}, {"id_": str(uuid.uuid4())}])

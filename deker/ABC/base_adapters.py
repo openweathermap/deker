@@ -447,6 +447,15 @@ class IArrayAdapter(ABC):
         if not schema.primary_attributes:
             raise NotImplementedError(error_message)
 
+        primary_names = [attr.name for attr in schema.primary_attributes]
+        missing = [name for name in primary_names if filters.get(name) is None]
+        # Only primary attributes were given, but not all of them
+        if missing and set(filters) <= set(primary_names):
+            raise NotImplementedError(
+                "Filtering requires all primary attributes or the id; "
+                f"missing: {', '.join(missing)}"
+            )
+
         for primary_attr in schema.primary_attributes:
             value = filters.get(primary_attr.name)
             # If any of key attrs wasn't passed, use simple filter
