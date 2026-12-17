@@ -192,6 +192,7 @@ class Client(SelfLoggerMixin):
         loglevel: str = "ERROR",
         memory_limit: int | str = 0,
         skip_collection_create_memory_check: bool = False,
+        auto_reclaim_space: bool = True,
         **kwargs: Any,
     ) -> None:
         """Deker client constructor.
@@ -210,6 +211,10 @@ class Client(SelfLoggerMixin):
 
           .. note:: This parameter is used for early runtime break in case of potential memory overflow
         :param skip_collection_create_memory_check: If we don't want to check size during collection creation
+        :param auto_reclaim_space: If ``True``, Deker removes from the storage the data of the Arrays that have
+          become empty: clearing a ``VSubset`` deletes the files of the Arrays that it covers entirely, and the
+          data of an Array without filled cells is removed from its file. If ``False``, Deker removes nothing by
+          itself. Deleting an ``Array``, a ``VArray`` or a ``Collection`` works with any value
         :param kwargs: a wildcard, reserved for any extra parameters
         """
         try:
@@ -231,6 +236,7 @@ class Client(SelfLoggerMixin):
                 loglevel=loglevel.upper(),
                 memory_limit=mem_limit,
                 skip_collection_create_memory_check=skip_collection_create_memory_check,
+                auto_reclaim_space=auto_reclaim_space,
             )
             self.__uri: Uri = Uri.create(self.__config.uri)
             self.__is_closed: bool = True
