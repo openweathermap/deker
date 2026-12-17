@@ -601,7 +601,7 @@ class Client(SelfLoggerMixin):
             is_path_valid(filename.parent.absolute())
             with filename.open("w") as f:
                 f.write(errors)
-            errors += f"\n\nIntegrity check logged errors in {to_file.absolute()}"
+            errors += f"\n\nIntegrity check logged errors in {filename.absolute()}"
         print(errors)
 
     def __iter__(self) -> Iterator[Collection]:
