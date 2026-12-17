@@ -133,11 +133,12 @@ def run_blocks(page: str, blocks: List[Block], namespace: dict, root: Path) -> N
     """Run blocks in order in the namespace; fail with the page and line of a failing block."""
     root.mkdir(parents=True, exist_ok=True)
     for line, code in blocks:
+        # A name in angle brackets is not a file: coverage leaves it out of its report, which
+        # would otherwise fail with "No source for code".
+        compiled = compile(localize(code, root), f"<{page}:{line}>", "exec")
         try:
             with contextlib.redirect_stdout(io.StringIO()):
-                exec(
-                    compile(localize(code, root), f"{page}:{line}", "exec"), namespace
-                )  # noqa: S102
+                exec(compiled, namespace)  # noqa: S102
         except Exception as e:
             pytest.fail(f"The example at {page}, line {line}, raised {e!r}")
 
