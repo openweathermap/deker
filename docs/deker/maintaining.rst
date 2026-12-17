@@ -140,14 +140,16 @@ name exists.
 Moving and copying a storage
 ============================
 
-Inside a storage, each array is reached through a link that holds the **absolute path** of its
-data file. This has two consequences:
+To find an array by its primary attributes, DEKER follows a link that holds the **absolute
+path** of the array's data file. This has two consequences:
 
-* **Keep a storage where it was created.** If you move or rename its directory, DEKER can no longer
-  find its arrays and raises ``DekerBrokenSymlinkError``. If the storage must be reachable at
-  another path, mount or link it at its original path.
-* **A copy is not independent.** The links of a copied storage still point to the files of the
-  original, so the copy stops working when the original is moved or deleted.
+* **Keep a storage where it was created.** If you move or rename its directory, ``filter()`` by
+  primary attributes raises ``DekerBrokenSymlinkError``, although iterating over a collection
+  still finds every array. If the storage must be reachable at another path, mount or link it at
+  its original path.
+* **A copy is not independent.** The links of a copied storage still point into the original, so
+  finding arrays by their primary attributes in the copy fails once the original is moved or
+  deleted.
 
 To move data to a new location, create the collections there, for example from their saved
 definitions, and copy the data array by array through DEKER.

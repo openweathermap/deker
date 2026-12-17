@@ -128,8 +128,8 @@ Storage
    ``get_collection()`` returns ``None``: see :doc:`collections`.
 
 ``DekerBrokenSymlinkError`` after moving a storage
-   A storage must stay at the path where it was created. See
-   :ref:`Moving and copying a storage <moving-a-storage>`.
+   Finding arrays by their primary attributes only works at the path where the storage was
+   created. See :ref:`Moving and copying a storage <moving-a-storage>`.
 
 How do I back up a storage?
    Copy the storage directory to the backup location, and restore it to the **same** absolute
