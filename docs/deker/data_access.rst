@@ -263,6 +263,8 @@ problem. Just pass a dictionary with values for the attributes you need to updat
 will not be harmed and will keep their values.
 
 
+.. _fancy-slicing:
+
 Fancy Slicing
 -------------
 
@@ -605,6 +607,8 @@ It provides even more opportunities. Refer to ``xarray.DataArray`` API_ for deta
 .. _Installation: installation.html#optional-packages
 .. _Xarray: https://docs.xarray.dev/en/stable/
 .. _API: https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html
+
+.. _locks:
 
 Locks
 ======

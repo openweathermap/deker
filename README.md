@@ -124,3 +124,7 @@ with Client(DEKER_URI) as client:
    # And read the data back
    data = array[:].read()
 ```
+
+Next, follow the [Quickstart](https://docs.deker.io/deker/quickstart.html) and read
+[Core Concepts](https://docs.deker.io/deker/concepts.html) to understand collections, arrays and
+virtual arrays, attributes and indexing before designing your own schema.

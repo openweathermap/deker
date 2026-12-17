@@ -2,6 +2,10 @@
 Collection Schema
 *****************
 
+.. tip::
+   New to DEKER™? Start with the :doc:`quickstart` and :doc:`concepts`: this chapter assumes
+   you know the overall model and goes through every schema option in detail.
+
 
 Introduction
 ============
@@ -27,6 +31,8 @@ Collection *schema* consists of several components:
    have created collection, you will only be able manage *arrays* in it and modify their *custom
    attributes* value.
 
+
+.. _understanding-array-flavors:
 
 Understanding Array Flavors
 ===========================
@@ -454,7 +460,7 @@ helpful for the data managing.
 Custom attributes are the only mutable objects of the schema. It does not mean that you can change
 the schema, add new attributes or remove old ones. It means that you can change their values (with
 respect to the specified ``dtype``) if needed. You can also set their values to ``None``, except
-the attributes dtyped ``datetime.datetime``.
+the attribute used as ``TimeDimension`` ``start_value``.
 
 .. attention::
    Values for custom attributes **are optional for passing** at every ``Array`` or ``VArray``
@@ -462,9 +468,10 @@ the attributes dtyped ``datetime.datetime``.
 
    If nothing is passed for some or all of them, they are set to ``None``.
 
-   This rule concerns all the custom attributes **except custom attributes dtyped**
-   ``datetime.datetime``. Values for custom attributes dtyped ``datetime.datetime`` **must be
-   passed** at every ``Array``  or ``VArray`` creation and **cannot be set to** ``None``.
+   The only exception is a custom attribute referenced by a ``TimeDimensionSchema`` as its
+   ``start_value`` (``start_value="$attribute_name"``). Its value **must be passed** at every
+   ``Array`` or ``VArray`` creation and **cannot be set to** ``None``. Updating it moves the
+   start of the array's time dimension.
 
 .. note::
    Defining ``AttributeSchemas`` is optional: you **may not set** any primary or custom attribute
@@ -707,6 +714,8 @@ And schema of ``Collection`` of ``VArray``::
         attributes=None  # attributes are optional
     )
 
+
+.. _varray-grid:
 
 VArray Grid
 ~~~~~~~~~~~
