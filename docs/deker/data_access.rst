@@ -82,10 +82,10 @@ Let's create a first Array::
 
 As you remember, our schema contains a ``TimeDimensionSchema`` and a **primary** attribute schema.
 ``TimeDimensionSchema.start_value`` was indicated as a reference to the ``AttributeSchema.name``,
-what allowed you to set an individual time start point for each Array. That's why we passed
-``{"dt": datetime(2023, 1, 1, 0)}`` to the method of creation, nevertheless if the attribute was
-defined as ``primary`` or ``custom``. Now our ``Array`` knows the day and the hour when its data
-time series starts.
+which allows you to set an individual time start point for each Array. That's why we passed
+``{"dt": datetime(2023, 1, 1, 0)}`` to the method of creation, regardless of whether the
+attribute was defined as ``primary`` or ``custom``. Now our ``Array`` knows the day and the hour
+when its data time series starts.
 
 If some other primary attributes were defined, values for them should have been included in this
 dictionary.
@@ -190,7 +190,7 @@ Now let's filter some ``Array`` by the primary attribute::
        array_2: Array = filter_2.last()
        print(array_1)
        print(array_2)
-       assert array_1.id != array_1.id
+       assert array_1.id != array_2.id
 
 As you see, attributes of ``datetime.datetime`` type, can be filtered both by ``datetime.datetime``
 object as well as by its representation as ISO 8601 string.
@@ -229,7 +229,7 @@ Their common **properties** are:
    * ``vgrid``:  returns virtual grid (a tuple of integers) by which ``VArray`` is split into
      ``Array``
 
-Their common common methods are:
+Their common methods are:
 
    * ``read_meta()``: reads the ``Array`` or ``VArray`` metadata from storage
    * ``update_custom_attributes()``: updates ``Array`` or ``VArray`` custom attributes values
@@ -253,7 +253,7 @@ to ``None`` in each ``Array``. Let's check it and update them everywhere::
          print(array.custom_attributes)  # {'tm': None}
 
          # type shall be `int`
-         custom_attribute_value = int(array.primary_attributes["dt"].timestamp()))
+         custom_attribute_value = int(array.primary_attributes["dt"].timestamp())
          array.update_custom_attributes({'tm': custom_attribute_value})
 
          print(array.custom_attributes)
@@ -444,13 +444,13 @@ shall have the correspondent Python type to be converted into such ``dtype``::
        array: Array = collection.filter({"dt": datetime(2023, 1, 1, 0)}).first()
        subset = array[:]  # captures full array shape
 
-       data = np.random.random(subset.shape).tolist  # converts data into Python list of Python floats
+       data = np.random.random(subset.shape).tolist()  # converts data into Python list of Python floats
 
        subset.update(data)  # data will be converted to array.dtype
 
 If your ``Array`` or ``VArray`` is utterly empty, ``Subset`` or ``VSubset`` will create a
 ``numpy.ndarray`` of the ``Array`` shape filled with the ``fill_value`` from the ``Collection``
-schema and than, using the indicated bounds, it will insert the data provided by you in this array.
+schema and then, using the indicated bounds, it will insert the data provided by you in this array.
 Afterwards it will be dumped to the storage. In the scope of ``VArray`` it will work in the same
 manner, except that only corresponding affected inner ``Array`` will be created.
 
@@ -478,7 +478,7 @@ Clear
 -----
 
 Method ``clear()`` inserts the ``fill_value`` into the affected bounds. If all your ``Array`` or
-``VArray`` values are ``fill_value``, it will be concerned empty and the data set will be deleted
+``VArray`` values are ``fill_value``, it will be considered empty and the data set will be deleted
 from the file. But the file still exists and retains ``Array`` or ``VArray`` metadata::
 
    import numpy as np
@@ -574,6 +574,7 @@ If you need to convert your data to ``pandas`` objects, or to ``netCDF``, or to 
 method and after it use methods, provided by ``xarray.DataArray``::
 
    import numpy as np
+   import xarray
    from datetime import datetime
    from deker import Array, Client, Collection
 
@@ -588,14 +589,20 @@ method and after it use methods, provided by ``xarray.DataArray``::
 
        x_subset: xarray.DataArray = subset.read_xarray()
 
-       print(dir(x_subset))
-       print(type(x_subset.to_dataframe()))
-       print(type(x_subset.to_netcdf()))
-       print(type(x_subset.to_zarr()))
+       print(x_subset.attrs)  # primary and custom attributes of the array
+       print(type(x_subset.to_dataframe()))  # <class 'pandas.DataFrame'>
 
-It provides even more opportunities. Refer to ``xarray.DataArray`` API_ for details .
+The returned ``xarray.DataArray`` keeps the ``Array`` or ``VArray`` primary and custom attributes
+in its ``attrs`` as dictionaries. netCDF and Zarr cannot store dictionaries as attributes, so clear
+or flatten ``attrs`` before saving to these formats::
 
-.. _Installation: installation.html#extra-dependencies
+       x_subset.attrs = {}
+       x_subset.to_netcdf("/tmp/subset.nc")  # requires netCDF4 or scipy package
+       x_subset.to_zarr("/tmp/subset.zarr")  # requires zarr package
+
+It provides even more opportunities. Refer to ``xarray.DataArray`` API_ for details.
+
+.. _Installation: installation.html#optional-packages
 .. _Xarray: https://docs.xarray.dev/en/stable/
 .. _API: https://docs.xarray.dev/en/stable/generated/xarray.DataArray.html
 
@@ -608,19 +615,34 @@ DEKER™ locks can be divided into two groups: **read** and **write** locks
 
 **Write locks** are exclusive and are taken for the files with correspondent data content.
 Only the process/thread, which has already acquired a write lock, may produce any changes
-in the data.
+in the data. ``update()``, ``clear()`` and custom attributes updating take write locks.
 
-It means that if one process is already writing some data into a ``HDF5`` file (or into
-an ``Array``) and some other processes want to read from it or to write some other data
-into the same file, they will receive a ``DekerLockError``.
+When an operation meets a lock, it either fails at once with ``DekerLockError`` or waits for the
+lock to be released:
 
-.. note::
-   Reading data from an ``Array``, which is locked for writing, is impossible.
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
 
-Speaking about ``VArray`` it means that several processes are able to update data
-in several non-intersecting ``VSubsets``. In case if any updating ``VSubset`` intersects
-with another one, the update operation will be rejected for the ``VSubset``, which met
-the write lock.
+   * - Situation
+     - Result
+   * - Reading an ``Array`` that is being written
+     - ``DekerLockError`` is raised immediately
+   * - Writing an ``Array`` that is being written by another process or thread
+     - ``DekerLockError`` is raised immediately
+   * - Writing an ``Array`` that is being read
+     - The writer waits until the reads are finished, up to ``write_lock_timeout`` seconds, then
+       raises ``DekerLockError``. While it waits, new reads of this ``Array`` are rejected.
+   * - Writing a ``VSubset`` whose tiles are locked by other reads or writes
+     - The writer retries until the tiles are released, up to ``write_lock_timeout`` seconds, then
+       raises ``DekerLockError``
 
-Please note that operation of custom attributes updating also locks Array or VArray files
-for writing.
+See ``write_lock_timeout`` and ``write_lock_check_interval`` in the `Fine Tuning`_ chapter to
+change how long and how often a writer checks the locks.
+
+For ``VArray`` this means that several processes are able to update data in several
+``VSubsets`` in parallel, as long as these ``VSubsets`` do not touch the same ``Array`` tiles.
+Locks are taken on whole tiles: two ``VSubsets`` that do not intersect, but affect the same tile,
+still conflict with each other.
+
+.. _Fine Tuning: fine_tuning.html#write-lock-timeout

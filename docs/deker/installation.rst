@@ -18,11 +18,12 @@ to be running in production environments on x86_64 Linux servers.
    Python ``3.9``, use ``deker<1.2``.
 
 .. attention::
-   DEKER™ uses NumPy, and some NumPy types are unsupported on current NumPy arm64 version. So if you
-   want to use DEKER™ library on Apple silicon (M series CPU), you have to install x86_64 version of
-   Python using Rosetta_ x86_64 to arm64 dynamic binary translator.
+   DEKER™ supports the extended precision NumPy types ``numpy.float128`` and ``numpy.complex256``,
+   which are not available in NumPy builds for macOS on arm64. So if you want to use DEKER™ library
+   on Apple silicon (M series CPU), you have to install x86_64 version of Python and run it with the
+   Rosetta_ x86_64 to arm64 dynamic binary translator.
 
-   You may use the following guide_ to install x86_64 version of Python an then switch to that
+   You may use the following guide_ to install x86_64 version of Python and then switch to that
    version in your DEKER™ project using ``pyenv`` and install DEKER™ package as usual.
 
 .. _Rosetta: https://developer.apple.com/documentation/apple-silicon/about-the-rosetta-translation-environment

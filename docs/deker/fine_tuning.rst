@@ -53,8 +53,11 @@ You may increase or reduce it, if you need::
 ----------------------
 
 DEKER™ uses its own file locking mechanisms for different operations, one of which is for writing.
-With ``write_lock_timeout`` you can modify an amount of seconds during which a parallel writing
-process waits for the release of the locked file::
+With ``write_lock_timeout`` you can modify an amount of seconds during which a writing process
+waits for the locks to be released: an ``Array`` writer waits for active reads of this ``Array``
+to finish, a ``VSubset`` writer waits for the affected tiles to be unlocked. When the timeout is
+reached, ``DekerLockError`` is raised. Two writers of the same ``Array`` do not wait for each
+other: the second one fails immediately (see Locks_ for details)::
 
    from deker import Client
 
@@ -62,11 +65,13 @@ process waits for the release of the locked file::
 
 The default is ``60`` seconds. The units are immutable and only ``int`` is accepted.
 
+.. _Locks: data_access.html#locks
+
 
 ``write_lock_check_interval``
 -----------------------------
 
-While the parallel writing process waits for the lock release, it sleeps for some time and then
+While the writing process waits for the lock release, it sleeps for some time and then
 checks the state of the lock. You can adjust its sleeping time in seconds::
 
    from deker import Client
@@ -124,12 +129,12 @@ of memory by default. But usually a machine is already using some parts of these
 processes. So your current available free memory is always lower than the total one.
 
 DEKER™ compares its limits with your current available free memory (RAM + swap) and chooses the
-minimal one of them. Than it compares the result with the requested shape size. In case your
+minimal one of them. Then it compares the result with the requested shape size. In case your
 request requires too much memory or you are trying to create a ``Collection`` with a schema, which
 may cause a memory overflow in future, ``DekerMemoryError`` will be immediately raised.
 
 You can lower the default value by passing a certain number of ``bytes`` or by passing a human
-readable representation of kilobytes, megabytes, gigabytes ot terabytes, for example: ``"1024K"``,
+readable representation of kilobytes, megabytes, gigabytes or terabytes, for example: ``"1024K"``,
 ``"512M"``, ``"8G"``, ``"1T"``::
 
    from deker import Client
@@ -148,18 +153,19 @@ suffix is ignored: ``"1024k"``, ``"512m"``, ``"8g"``, ``"1t"`` will work.
 
 ``skip_collection_create_memory_check``
 ---------------------------------------
-Currently deker has 3 places, where memory check, described in `memory_limit`_:
+DEKER™ runs the memory check, described in `memory_limit`_, in 3 places:
 
  * On collection creation via ``client.create_collection()``
  * On getting subset e.g ``array[:]``
  * On reading array as ``XArray`` e.g ``array[:].read_xarray()``
 
-While the last two prevent memory overflow and are required,
-sometimes you may need to be able to skip the first one
+The last two prevent memory overflow and are required, but sometimes you may need to skip the
+first one. You can do so by passing ``skip_collection_create_memory_check=True`` to the
+:class:`Client <deker.client.Client>` constructor::
 
-You can do so by providing
-``skip_collection_create_memory_check=True`` as argument to
-the :meth:`Client <deker.client.Client>` constructor
+   from deker import Client
+
+   client = Client(uri, skip_collection_create_memory_check=True)
 
 HDF5 Options
 ============
@@ -167,7 +173,7 @@ HDF5 Options
 .. attention::
    If you are new to ``HDF5``, please, refer to the `HDF5 official documentation`_
 
-.. _`HDF5 official documentation`: https://portal.hdfgroup.org/display/HDF5/HDF5
+.. _`HDF5 official documentation`: https://support.hdfgroup.org/documentation/hdf5/latest/
 
 Very briefly, ``HDF5`` is a data model, library, and file format for storing and managing data. It
 supports an unlimited variety of data types, and is designed for flexible and efficient I/O and for
@@ -175,7 +181,7 @@ high volume and complex data. This format offers a big number of special tuning 
 talk about ``chunks`` and data ``compression``.
 
 DEKER™ ``deker-local-adapters`` plugin has its default implementation of working with this format.
-It depends on two packages: ``h5py_`` and ``hdf5plugin_`` which provide a Python interface for HDF5
+It depends on two packages: h5py_ and hdf5plugin_ which provide a Python interface for HDF5
 binaries and a pack of compression filters.
 
 .. _h5py: https://docs.h5py.org/en/stable/
@@ -256,7 +262,7 @@ A HDF5-file may have *no chunks* options or be chunked either *manually* or *aut
 .. hint::
    Study `HDF5 chunking manual`_ to understand **chunks** better.
 
-.. _HDF5 chunking manual: https://portal.hdfgroup.org/display/HDF5/Chunking+in+HDF5
+.. _HDF5 chunking manual: https://support.hdfgroup.org/documentation/hdf5/latest/hdf5_chunking.html
 
 DEKER™ allows you to use all the 3 options.
 
@@ -341,14 +347,14 @@ Custom filters, brought by ``hdf5plugin``:
 
 .. attention::
    The data is compressed chunk by chunk. If you use compression without indicating a chunk size,
-   it will be automatically set to `True` and calculated by the inner HDF5 algorythm.
+   it will be automatically set to `True` and calculated by the inner HDF5 algorithm.
 
 The default filters shall be used as follows::
 
    from deker import Client, HDF5Options, HDF5CompressionOpts
 
    with Client("file:///tmp/deker") as client:
-      compression=HDF5CompressionOpts(compression="gzip", compression_opts=9),
+      compression = HDF5CompressionOpts(compression="gzip", compression_opts=9)
       options = HDF5Options(compression_opts=compression)
       client.create_collection(
           "weather_chunked_automatically_gzip",
@@ -358,8 +364,11 @@ The default filters shall be used as follows::
 
 The custom filters shall be instantiated and passed to ``HDF5CompressionOpts`` as a mapping::
 
+   import hdf5plugin
+   from deker import Client, HDF5Options, HDF5CompressionOpts
+
    with Client("file:///tmp/deker") as client:
-      compression=HDF5CompressionOpts(**hdf5plugin.Zstd(6)),
+      compression = HDF5CompressionOpts(**hdf5plugin.Zstd(clevel=6))
       options = HDF5Options(chunks=(1, 181, 36, 4), compression_opts=compression)
       client.create_collection(
           "weather_chunked_manually_zstd",
@@ -373,4 +382,4 @@ The custom filters shall be instantiated and passed to ``HDF5CompressionOpts`` a
 
 .. _h5py filter pipeline: https://docs.h5py.org/en/stable/high/dataset.html#filter-pipeline
 .. _hdf5plugin docs: http://www.silx.org/doc/hdf5plugin/latest/
-.. _HDF5 compression manual: https://portal.hdfgroup.org/display/HDF5/Using+Compression+in+HDF5
+.. _HDF5 compression manual: https://support.hdfgroup.org/documentation/hdf5/latest/_l_b_com_dset.html

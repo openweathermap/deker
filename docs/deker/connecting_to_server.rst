@@ -36,7 +36,7 @@ to the url like this:
 
 .. code-block:: python
 
-   from deker import client
+   from deker import Client
    client = Client("https://{username}:{password}@{url-to-deker-server}")
 
 Configuration
@@ -70,7 +70,7 @@ By default, adapters' ``httpx client`` has following settings:
      - bool
      - False
    * - timeout
-     - Optional[int, float]
+     - Union[int, float, None]
      - None
 
 The full list of ``httpx`` configuration parameters you can find at `the official website`_.

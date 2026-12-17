@@ -13,7 +13,7 @@ Collection stores one of two flavors of *arrays* supported by DEKER™. We would
 between them later in this tutorial, but for now it is important to understand that *array* is
 defined by the *schema* associated with the *collection* where it is stored.
 
-Collection *schema* consists from several components:
+Collection *schema* consists of several components:
 
     * *Dimensions* schema defining number of array dimensions, their size, step and labels or
       scales that simplify addressing particular dimension
@@ -31,7 +31,7 @@ Collection *schema* consists from several components:
 Understanding Array Flavors
 ===========================
 
-Two flavor of *arrays* supported by DEKER™ are ``Array`` and ``VArray``. Those objects represent
+Two flavors of *arrays* supported by DEKER™ are ``Array`` and ``VArray``. Those objects represent
 core concept of DEKER™ storage. Hereafter we will describe their structure, differences and
 commonalities and give overview of when either of them should be used.
 
@@ -78,10 +78,10 @@ But there is a significant difference in its implementation.
 Imagine that instead of data bound to 4x4 grid you need to store a high-resolution image of
 something really huge like whole Earth surface satellite image. Let's say that size of such image
 would be 300000x200000 px. If stored in single file it will produce large filesystem objects
-that will impose limitations on concurrent read-write access thus impending storage scalability.
+that will impose limitations on concurrent read-write access thus impeding storage scalability.
 
 To optimize this type of data storage, DEKER™ uses tiling, i.e. it splits large ``VArray`` objects
-into series of smaller ``Array`` objects and transparently join them into for user access as
+into series of smaller ``Array`` objects and transparently joins them for user access as a
 virtual array. It probably would still be impossible to access this huge array as a whole, but it
 enables efficient access to digestible parts of it piece by piece.
 
@@ -95,8 +95,8 @@ If ``Collection`` is defined to contain ``VArray`` objects, you don't have to wo
 DEKER™ would transparently manage this for you under the hood.
 
 When some slice of data is queried from the ``VArray``, it automatically calculates which files
-need to be opened to retrieve it and what part of requested slice data bounds belong to each of
-each file.
+need to be opened to retrieve it and what part of the requested slice bounds belongs to each
+file.
 
 For example, let's consider ``VArray`` with dimensions ``['X', 'Y', 'Z']`` and shape ``(4, 4, 4)``,
 with its *zero-index* at the front-left-bottom corner.
@@ -657,7 +657,7 @@ Rules are the following:
 3. If you would like to set it manually, ``fill_value`` shall be of the same data type, that was
    passed to the ``dtype`` parameter. If all the values of the correspondent ``dtype`` are
    significant for you, you shall choose a data type of a greater bit capacity. For example, if all
-   the values in the range ``[-128; 128]`` are valid for your dataset, you'd better choose
+   the values in the range ``[-128; 127]`` are valid for your dataset, you'd better choose
    ``numpy.int16`` instead of ``numpy.int8`` and set ``-129`` as ``fill_value`` or let DEKER™ to
    set it automatically. The other workaround is to choose any floating data type, e.g.
    ``numpy.float16``, and have ``numpy.nan`` as a ``fill_value``.
@@ -696,6 +696,7 @@ VArray Schema
 
 And schema of ``Collection`` of ``VArray``::
 
+    import numpy as np
     from deker import VArraySchema
 
     varray_schema = VArraySchema(
@@ -730,6 +731,7 @@ Let's set ``vgrid`` as ``(50, 20)``.
 
 .. code-block:: python
 
+   import numpy as np
    from deker import VArraySchema
 
    varray_schema = VArraySchema(
@@ -767,6 +769,7 @@ In this case you can use ``arrays_shape`` parameter.
 
 .. code-block:: python
 
+   import numpy as np
    from deker import VArraySchema
 
    varray_schema = VArraySchema(

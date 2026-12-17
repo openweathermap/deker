@@ -46,7 +46,7 @@ DEKER™ was made with the following major goals in mind:
    * be **thread and process safe** and as **lean on RAM** use as possible
 
 DEKER™ empowers users to store and access a wide range of data types, virtually anything that
-can be represented as arrays, like **geospacial data**, **satellite images**,
+can be represented as arrays, like **geospatial data**, **satellite images**,
 **machine learning models**, **sensors data**, graphs, key-value pairs, tabular data,
 and more.
 

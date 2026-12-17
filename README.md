@@ -20,7 +20,7 @@ DEKER™ was made with the following major goals in mind:
 * be **thread and process safe** and as **lean on RAM** use as possible
 
 DEKER™ empowers users to store and access a wide range of data types, virtually anything that can be
-represented as arrays, like **geospacial data**, **satellite images**, **machine learning models**,
+represented as arrays, like **geospatial data**, **satellite images**, **machine learning models**,
 **sensors data**, graphs, key-value pairs, tabular data, and more.
 
 DEKER™ does not limit your data complexity and size: it supports virtually unlimited number of data
@@ -80,7 +80,7 @@ To install DEKER™ run:
    ```bash
    pip install deker
    ```
-Please refer to documentation for advanced topics such as running on Apple silicone or using Xarray
+Please refer to documentation for advanced topics such as running on Apple silicon or using Xarray
 with DEKER™ API.
 
 ### First Steps
@@ -95,7 +95,7 @@ import numpy as np
 # Where all data will be kept
 DEKER_URI = "file:///tmp/deker"
 
-# Define 3-dimensional schema with to numeric and one time dimension
+# Define 3-dimensional schema with two numeric and one time dimension
 dimensions = [
    DimensionSchema(name="y", size=128),
    DimensionSchema(name="x", size=128),
@@ -103,7 +103,7 @@ dimensions = [
       name="forecast_dt",
       size=128,
       start_value=datetime.now(timezone.utc),
-      step=timedelta(3),
+      step=timedelta(hours=3),
    )
 ]
 
