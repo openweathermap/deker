@@ -45,13 +45,23 @@ PRELUDES: Dict[str, Tuple[str, str]] = {
     "deker/concepts.rst": ("deker/quickstart.rst", "collection.delete()"),
 }
 
-# Calls that need a package outside the project's dependencies. If none of the packages is
-# installed, the line with the call is left out.
+# Calls that need a package the examples do not import. If none of the packages is installed,
+# the line with the call is left out, or the test fails in CI.
 OPTIONAL_CALLS: Dict[str, Tuple[str, ...]] = {
-    ".to_netcdf(": ("netCDF4", "scipy", "h5netcdf"),
+    ".to_netcdf(": ("netCDF4", "scipy"),
 }
 
+# The longest a script of the parallel writing tutorial may run. It takes a few seconds.
+SCRIPT_TIMEOUT = 120
+
 Block = Tuple[int, str]
+
+
+def skip_or_fail(reason: str) -> None:
+    """Skip the test, or fail it in CI, where every package of the examples is installed."""
+    if os.environ.get("CI"):
+        pytest.fail(f"{reason}; in CI every package of the examples must be installed")
+    pytest.skip(reason)
 
 
 def rst_blocks(text: str) -> Iterator[Block]:
@@ -106,6 +116,8 @@ def localize(code: str, root: Path) -> str:
     for call, packages in OPTIONAL_CALLS.items():
         if any(importlib.util.find_spec(p) for p in packages):
             continue
+        if call in code and os.environ.get("CI"):
+            pytest.fail(f"{call} needs one of {packages}; in CI they must be installed")
         lines = code.split("\n")
         for n, line in enumerate(lines):
             if call in line:
@@ -116,7 +128,7 @@ def localize(code: str, root: Path) -> str:
 
 
 def skip_if_missing_imports(blocks: List[Block]) -> None:
-    """Skip the test if the examples import a package that is not installed."""
+    """Skip the test, or fail it in CI, if the examples import a package that is not installed."""
     for _, code in blocks:
         for node in ast.walk(ast.parse(code)):
             if isinstance(node, ast.Import):
@@ -126,7 +138,9 @@ def skip_if_missing_imports(blocks: List[Block]) -> None:
             else:
                 continue
             for name in names:
-                pytest.importorskip(name.split(".")[0])
+                package = name.split(".")[0]
+                if importlib.util.find_spec(package) is None:
+                    skip_or_fail(f"could not import {package!r}")
 
 
 def run_blocks(page: str, blocks: List[Block], namespace: dict, root: Path) -> None:
@@ -198,7 +212,7 @@ def run_script(script: Path) -> str:
         },
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=SCRIPT_TIMEOUT,
     )
     assert result.returncode == 0, result.stderr
     return result.stdout

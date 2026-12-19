@@ -93,6 +93,13 @@ deepdiff = ">=9.1.0"
 pytest-mock = ">=3.17.0"
 bandit = ">=1.9.4"
 xarray = ">=2024.6.0"
+# Lets the docs examples run xarray's to_netcdf(). scipy drops old Pythons quickly; one range
+# per Python keeps the locked numpy and Sphinx versions unchanged.
+scipy = [
+    { version = ">=1.15.3", python = "<3.11" },
+    { version = ">=1.16.1", python = "~3.11" },
+    { version = ">=1.18.1", python = ">=3.12" },
+]
 
 
 [tool.poetry.group.docs.dependencies]
@@ -203,7 +210,6 @@ per-file-ignores = [
     "deker/private/types/shell.py: D205, D400",
     "deker/collection.py: D401",
     "deker/subset.py: DAR101, E203",
-    "deker/errors.py: D301",
 ]
 ignore = [
     "B012",
