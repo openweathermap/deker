@@ -261,6 +261,46 @@ class TestClientMethods:
             inserted_collection.delete()
 
     @pytest.mark.parametrize(
+        "call",
+        [
+            lambda client, collection: client.get_collection(collection.name),
+            lambda client, collection: client.create_collection(
+                f"{collection.name}_new", collection.array_schema
+            ),
+            lambda client, collection: client.collection_from_dict(
+                {**collection.as_dict, "name": f"{collection.name}_new"}
+            ),
+            lambda client, collection: list(client),
+            lambda client, collection: client.calculate_storage_size(),
+            lambda client, collection: client.clear_locks(),
+            lambda client, collection: client.check_integrity(),
+        ],
+        ids=[
+            "get_collection",
+            "create_collection",
+            "collection_from_dict",
+            "iter",
+            "calculate_storage_size",
+            "clear_locks",
+            "check_integrity",
+        ],
+    )
+    def test_closed_client_methods_raise_client_error(self, root_path: Path, call) -> None:
+        """Every method of a closed client says the client is closed (#75)."""
+        client = Client(embedded_uri(root_path))
+        collection = client.create_collection(
+            f"closed_{random_string()}",
+            ArraySchema(dimensions=[DimensionSchema(name="x", size=4)], dtype=float),
+        )
+        client.close()
+        try:
+            with pytest.raises(DekerClientError, match="Client is closed"):
+                call(client, collection)
+        finally:
+            with Client(embedded_uri(root_path)) as cleanup:
+                cleanup.get_collection(collection.name).delete()
+
+    @pytest.mark.parametrize(
         "uri",
         [
             "",
