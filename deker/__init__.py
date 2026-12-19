@@ -58,4 +58,6 @@ __all__ = (
     # deker.subset
     "Subset",
     "VSubset",
+    # deker.types.public.classes
+    "Scale",
 )
