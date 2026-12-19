@@ -141,8 +141,8 @@ Later, possibly in another process, find the array by **all** its primary attrib
 
    same = collection.filter({"date": datetime(2024, 1, 1)}).first()
 
-   print(same.id == array.id)    # True
-   print(same.custom_attributes)  # OrderedDict({'source': 'demo'})
+   print(same.id == array.id)           # True
+   print(dict(same.custom_attributes))  # {'source': 'demo'}
 
 ``first()`` returns ``None`` if no array matches.
 

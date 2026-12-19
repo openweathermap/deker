@@ -33,9 +33,9 @@ Glossary
       :doc:`chunking_compression`.
 
    Client
-      The entry point to a storage, opened with a :term:`URI`. Creates, gets and deletes
-      collections, and checks storage integrity. Use it as a context manager, or call
-      ``close()`` when done.
+      The entry point to a storage, opened with a :term:`URI`. Creates and gets collections, and
+      checks storage integrity. A collection is deleted with its own ``delete()``. Use it as a
+      context manager, or call ``close()`` when done.
 
    Collection
       A named group of arrays that all share one :term:`schema`. Similar to a table in a

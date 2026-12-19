@@ -209,9 +209,11 @@ The data must match the subset in two ways:
 
 * **Shape.** The data must have exactly the shape of the subset. You cannot write 10 values into 9
   cells, or into 11. A mismatch raises ``IndexError``.
-* **Type.** The data must have exactly the array's type. DEKER does not convert it: writing
-  ``float64`` data into a ``float32`` array, or integers into a ``float64`` array, raises
-  ``DekerArrayTypeError``. Convert first, for example with ``data.astype(array.dtype)``.
+* **Type.** A NumPy array or a list must have exactly the array's type. DEKER does not convert
+  it: writing ``float64`` data into a ``float32`` array, or integers into a ``float64`` array,
+  raises ``DekerArrayTypeError``. Convert first, for example with ``data.astype(array.dtype)``.
+  A single number is converted if its value does not change: ``update(1)`` into a ``float64``
+  array works, ``update(0.1)`` into a ``float32`` array raises ``DekerArrayTypeError``.
 
 Python lists are converted to NumPy arrays first, with NumPy's default types: a list of floats
 becomes ``float64`` and a list of integers becomes ``int64``. So lists work for ``float64`` and

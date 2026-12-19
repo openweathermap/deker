@@ -63,7 +63,9 @@ Higher levels take longer: level 4 opens every data file.
 
 The options:
 
-* ``collection``: check only the collection with this name, instead of all of them.
+* ``collection``: meant to check only the collection with this name. In DEKER 1.2 it checks that
+  collection first, then all the others as well, so a problem in another collection still
+  fails the check.
 * ``stop_on_error``: by default, the check raises ``DekerIntegrityError`` at the first problem.
   With ``stop_on_error=False``, it goes on and prints all problems at the end.
 * ``to_file``: also write the problems to a file. Pass a ``pathlib.Path``.
@@ -87,8 +89,12 @@ A process that is killed while reading or writing can leave lock files behind, w
 operations on the affected arrays: see :doc:`locks` for the details. ``client.clear_locks()``
 removes them. Only run it when no other process is using the storage.
 
-``check_integrity(level=2)`` reports lock files left behind by reads. A lock file left behind by a
-``VArray`` write, however, makes the check stop with ``DekerLockError`` instead of reporting it.
+``check_integrity(level=2)`` reports lock files left behind by reads and by ``VArray`` writes:
+it raises ``DekerIntegrityError`` with the names of the files and advises ``clear_locks()``. With
+``stop_on_error=False``, however, a lock file left behind by a ``VArray`` write makes the check
+stop with ``DekerLockError`` instead of reporting it (`#72`_).
+
+.. _#72: https://github.com/openweathermap/deker/issues/72
 
 
 Client properties

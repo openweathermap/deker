@@ -170,10 +170,13 @@ Collection properties
        print(collection.varray_schema)  # the VArray schema, or None for an Array collection
        print(collection.options)        # storage options, such as chunking and compression
        print(collection.path)           # where it is stored
-       print(collection.as_dict)        # all of the above, as a dictionary
+       print(collection.as_dict)        # name, type, schema, options, adapter, metadata version
 
 In a ``VArray`` collection, ``array_schema`` describes the tiles and ``varray_schema`` the virtual
 arrays.
+
+``as_dict`` holds a single schema: the ``VArray`` schema if the collection has one, otherwise the
+``Array`` schema. It has no ``path``.
 
 
 Clearing and deleting a collection

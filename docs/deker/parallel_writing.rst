@@ -152,30 +152,20 @@ Read back a few cells, one in each of two tiles:
 Handling lock conflicts
 =======================
 
-If two processes do write to the same tile at the same time, the second one waits for the tile, up
-to ``write_lock_timeout`` seconds (60 by default), then raises ``DekerLockError``. For an
-``Array`` written by two processes at once, the second one fails immediately. See
+If two processes do write to the same tile at the same time, what the second one does depends on
+its region:
+
+* A region within one tile waits for the tile, up to ``write_lock_timeout`` seconds (60 by
+  default), then raises ``DekerLockError``.
+* A region that spans several tiles raises ``DekerLockError`` after ``write_lock_timeout``
+  seconds, even if the busy tile is released sooner, and keeps its other tiles locked all that
+  time.
+
+For an ``Array`` written by two processes at once, the second one fails immediately. See
 :doc:`locks` for all cases.
 
-When conflicts are possible, for example when regions are not aligned to tiles, retry the write:
-
-.. code-block:: python
-
-   import time
-
-   from deker.errors import DekerLockError
-
-   def update_with_retry(subset, data, attempts=5, delay=1.0):
-       for attempt in range(attempts):
-           try:
-               subset.update(data)
-               return
-           except DekerLockError:
-               if attempt == attempts - 1:
-                   raise
-               time.sleep(delay)
-
-Retries cost time, so splitting the work by tiles remains the better design.
+Retrying such writes costs a lot of time and blocks other writers, so split the work by tiles, as
+above, so that no two processes write the same tile.
 
 
 Tips

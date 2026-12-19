@@ -68,7 +68,11 @@ DEKER exceptions
    *What to do:* upgrade DEKER (see :doc:`maintaining`).
 
 ``DekerFilterError``
-   ``filter()`` got keys that are not attributes of the schema.
+   ``filter()`` got all the primary attributes plus other keys: custom attributes or keys that
+   are not in the schema. The message says that some arguments do not exist in the schema, even
+   when the extra key is a custom attribute.
+
+   *What to do:* pass the primary attributes only.
 
 ``DekerArrayTypeError``
    Data passed to ``update()`` does not have exactly the array's ``dtype``.
@@ -140,8 +144,9 @@ Standard exceptions
    :doc:`reading_writing`.
 
 ``NotImplementedError``
-   ``filter()`` was called with custom attributes, or with only some of the primary attributes.
-   Filter by ID or by all primary attributes: see :doc:`arrays`.
+   ``filter()`` did not get all the primary attributes: only some of them, only custom
+   attributes, or only keys that are not in the schema. Filter by ID or by all primary
+   attributes: see :doc:`arrays`.
 
 
 Warnings

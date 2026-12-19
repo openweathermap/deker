@@ -53,7 +53,7 @@ coordinates or heights. A scale has a ``start_value`` (the value at position ``0
        DimensionSchema(
            name="height",
            size=255,
-           scale=Scale(start_value=0.0, step=0.01, name="meters"),
+           scale=Scale(start_value=0.0, step=0.25, name="meters"),
        ),
        DimensionSchema(
            name="width",
@@ -62,8 +62,13 @@ coordinates or heights. A scale has a ``start_value`` (the value at position ``0
        ),
    ]
 
-Here position ``1`` of ``height`` is ``0.01`` meters and the last position, ``254``, is ``2.54``
+Here position ``1`` of ``height`` is ``0.25`` meters and the last position, ``254``, is ``63.5``
 meters.
+
+.. note::
+   Selecting by a scale value works reliably only when the step is exact in binary floating point,
+   such as ``0.5``, ``0.25`` or ``0.125``. With a step such as ``0.1`` or ``0.01``, most values on
+   the scale cannot be selected and raise ``IndexError``. Select by position in that case.
 
 Both values can be negative. For example, the ERA5 weather model uses a global grid of
 ``721 x 1440`` cells, ``0.25`` degrees apart, starting in the north-west corner at latitude
@@ -85,8 +90,8 @@ see :doc:`reading_writing`.
 Labels
 ------
 
-Use labels when positions have names, or irregular values, rather than a regular scale. Labels
-are a list or tuple of unique strings or floats, one per position:
+Use labels when positions have names rather than a regular scale. Labels are a list or tuple of
+unique strings, one per position:
 
 .. code-block:: python
 
@@ -113,7 +118,7 @@ date means a value on the dimension's scale, labels or time axis. So values must
 integers:
 
 * define scale ``start_value`` and ``step`` as floats, such as ``1.0`` instead of ``1``;
-* use strings or floats as labels, not integers;
+* use strings as labels: numbers can be given as labels, but you cannot select by them;
 * pass timestamps as floats, not integers.
 
 

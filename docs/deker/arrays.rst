@@ -143,8 +143,9 @@ Attributes of type ``datetime`` can also be given as ISO 8601 strings:
 The rules:
 
 * ``filter()`` matches exactly. There are no ranges, partial matches or conditions.
-* You must pass **all** primary attributes, or the ID. Filtering by custom attributes, or by only
-  some of the primary attributes, raises ``NotImplementedError``.
+* You must pass **all** primary attributes and nothing else, or the ID. Without all the primary
+  attributes, ``filter()`` raises ``NotImplementedError``. With all of them plus any other key,
+  such as a custom attribute, it raises ``DekerFilterError``.
 * ``filter()`` does not access the storage. ``first()`` and ``last()`` do, and return the matching
   array, or ``None`` if nothing matches. Since a filter matches at most one array, both return
   the same result.
@@ -235,7 +236,9 @@ Deleting an array
        array = client.get_collection("weather").filter({"dt": datetime(2023, 1, 31)}).first()
        array.delete()
 
-After that, any operation on this ``Array`` object raises ``DekerInstanceNotExistsError``.
+After that, reading, writing or clearing data through this ``Array`` object raises
+``DekerInstanceNotExistsError``. Its properties, such as ``shape``, and indexing still work, but
+they describe an array that no longer exists.
 
 
 Managers

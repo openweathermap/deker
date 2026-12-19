@@ -224,8 +224,12 @@ are:
 * **Values must match exactly.** A value that is not on the scale, labels or time grid raises
   ``IndexError``. There is no nearest-neighbour lookup.
 * **The stop of a slice is excluded**, as in Python: with labels
-  ``["temperature", "humidity", "pressure", "wind_speed"]``, ``array[..., :"pressure"]`` selects
-  ``temperature`` and ``humidity`` only.
+  ``["temperature", "humidity", "pressure", "wind_speed"]`` on the last of four dimensions,
+  ``array[:, :, :, :"pressure"]`` selects ``temperature`` and ``humidity`` only.
+* **An ellipsis stands for one dimension only.** In NumPy, ``...`` stands for all the dimensions
+  you leave out; in DEKER, for one. On an array of four dimensions, ``array[..., 0]`` indexes the
+  second dimension, not the last. Write out every dimension before the one you index instead:
+  ``array[:, :, :, 0]``.
 * **The step must be 1.** ``array[::2]`` raises ``IndexError``. Read the data, then slice the
   resulting NumPy array with a step.
 * **An integer or a single value removes that dimension** from the result, as in NumPy. A slice
@@ -323,13 +327,15 @@ All details: :ref:`memory_limit <memory_limit>`.
 Concurrency
 ===========
 
-DEKER is safe to use from several threads and processes at once. It uses file locks:
+DEKER is safe to use from several processes at once. It uses file locks:
 
 * Many readers can read the same array at the same time.
 * Writing an array is exclusive: a write fails with ``DekerLockError`` if the array is being
   written, and waits for a while if it is being read.
 * For a ``VArray``, locks are taken per tile, so processes can write different regions of the same
   ``VArray`` in parallel, as long as the regions do not touch the same tiles.
+* Threads of one process are not protected from a ``VArray`` write of that same process: while it
+  runs, other threads can read and update the tiles it is writing.
 
 All details: :ref:`Locks <locks>`.
 
@@ -340,8 +346,9 @@ Where data lives
 DEKER itself contains no storage code. Storage backends are separate packages, chosen by the
 scheme of the URI you give to the ``Client``:
 
-* ``file://`` uses ``deker-local-adapters``, which is always installed: HDF5 files on a local or
-  network file system.
+* ``file://`` uses ``deker-local-adapters``, which is always installed: HDF5 files on a local
+  file system. Network file systems, such as NFS, are not supported: the locks rely on ``flock``,
+  which does not work there.
 * ``http://`` and ``https://`` use ``deker-server-adapters``, an optional package, to talk to a
   DEKER server (see :doc:`connecting_to_server`).
 

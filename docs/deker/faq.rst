@@ -48,9 +48,10 @@ Finding arrays
      time zone or convert them to UTC.
 
 ``NotImplementedError: Filtering by non primary attributes is not implemented yet``
-   You filtered by a custom attribute, or by only some of the primary attributes. Pass all
-   primary attributes, or the ID. To find arrays by other criteria, iterate over the collection
-   and check each array. See :doc:`arrays`.
+   You did not pass all the primary attributes: only some of them, or only custom attributes or
+   unknown keys. Pass all primary attributes, or the ID. Passing a custom attribute together with
+   all the primary ones raises ``DekerFilterError`` instead. To find arrays by other criteria,
+   iterate over the collection and check each array. See :doc:`arrays`.
 
 ``AttributeError: 'NoneType' object has no attribute ...``
    Usually a lookup returned ``None``: ``client.get_collection()`` for a collection that does not

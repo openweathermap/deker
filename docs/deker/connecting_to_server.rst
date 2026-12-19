@@ -2,11 +2,10 @@
 Connecting to a Server
 **********************
 
-Besides local storage, DEKER can work with data on a DEKER server, such as OpenWeather_'s DEKER
-infrastructure. The ``deker-server-adapters`` package handles the connection over HTTP, using
-httpx_. Your code is the same as with a local storage: only the URI changes.
+Besides local storage, DEKER can work with data on a DEKER server. The ``deker-server-adapters``
+package handles the connection over HTTP, using httpx_. Your code is the same as with a local
+storage: only the URI changes.
 
-.. _OpenWeather: https://openweathermap.org
 .. _httpx: https://www.python-httpx.org/
 
 The server adapters are an optional package: install them with
