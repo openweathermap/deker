@@ -154,7 +154,7 @@ repos:
 
       - id: doc8
         name: doc8
-        entry: doc8 --config=pyproject.toml docs/deker
+        entry: doc8 --config=pyproject.toml docs/deker docs/index.rst
         language: python
         always_run: true
         stages:
