@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 class Array(BaseArray):
-    r"""``Array`` is an abstract wrapper over final low-level arrays containing data.
+    """``Array`` is an abstract wrapper over final low-level arrays containing data.
 
     ``Array`` is created by collection. It is a ``lazy`` object that does not interact with its data itself,
     but it possesses all information about the array. Interaction with data is performed by a ``Subset`` object,
@@ -77,7 +77,7 @@ class Array(BaseArray):
 
     :param collection: instance of the ``Collection``, to which the ``Array`` is bound
     :param adapter: ``Array`` adapter instance
-    :param id\_: array unique uuid string
+    :param id_: array unique uuid string
     :param primary_attributes: any primary attributes keyword mapping
     :param custom_attributes: any custom attributes keyword mapping
     """
@@ -138,7 +138,7 @@ class Array(BaseArray):
 
 
 class VArray(BaseArray):
-    r"""Virtual array or ``VArray`` is an abstract virtual array that consists of ordinary ``Arrays``.
+    """Virtual array or ``VArray`` is an abstract virtual array that consists of ordinary ``Arrays``.
 
     ``VArray`` is an "array of arrays" or an "image of pixels". If we consider ``VArray`` as an image -
     it is split by virtual grid into tiles. In this case, each tile is an ordinary ``Array``.
@@ -197,7 +197,7 @@ class VArray(BaseArray):
     :param collection: instance of the ``Collection``, to which the ``VArray`` is bound
     :param adapter: ``VArray`` adapter instance
     :param array_adapter: ``Array`` adapter instance
-    :param id\_: ``VArray`` unique uuid string
+    :param id_: ``VArray`` unique uuid string
     :param primary_attributes: any primary attribute keyword mapping
     :param custom_attributes: any custom attributes keyword mapping
     """

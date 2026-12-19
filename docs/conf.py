@@ -73,6 +73,7 @@ todo_include_todos = False
 # a list of builtin themes.
 html_theme = "sphinx_rtd_theme"
 html_theme_options = {
+    "display_version": True,
     "prev_next_buttons_location": "bottom",
     "style_external_links": True,
     "vcs_pageview_mode": "",
@@ -103,10 +104,3 @@ autodoc_typehints = "description"
 autodoc_default_options = {
     "member-order": "groupwise",
 }
-
-# -- Link check (make linkcheck) --------------------------------------------
-
-linkcheck_timeout = 30
-linkcheck_retries = 3
-# Links within the documentation are checked by the HTML build itself.
-linkcheck_ignore = [r"^#"]

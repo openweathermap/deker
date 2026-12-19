@@ -108,22 +108,22 @@ class DekerSubsetError(DekerArrayError):
 
 
 class DekerExceptionGroup(DekerBaseApplicationError):
-    r"""If one or more threads finished with any exception.
+    """If one or more threads finished with any exception.
 
     Name, message and reasonable tracebacks of all
     of these exceptions shall be collected in a list
     and passed to this class along with some message.
 
-    .. code-block:: python
+    ```
+    futures = [executor.submit(func, arg) for arg in iterable]
 
-        futures = [executor.submit(func, arg) for arg in iterable]
-
-        exceptions = []
-        for future in futures:
-            try:
-                future.result()
-            except Exception as e:
-                exceptions.append(repr(e) + "\n" + traceback.format_exc(-1))
+    exceptions = []
+    for future in futures:
+        try:
+            future.result()
+        except Exception as e:
+            exceptions.append(repr(e) + "\n" + traceback.format_exc(-1))
+    ```
     """
 
     def __init__(self, message: str, exceptions: List[str]):

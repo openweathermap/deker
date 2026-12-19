@@ -98,11 +98,10 @@ class Client(SelfLoggerMixin):
     -----------
     - ``create_collection``: creates a new ``Collection`` on the storage and returns its object instance to work with.
       Requires:
-
-      * collection **unique** name
-      * an instance of ArraySchema or VArraySchema
-      * chunking and compression options (optional); default is ``None``
-      * type of a storage adapter (optional); default is ``HDF5StorageAdapter``
+        * collection **unique** name
+        * an instance of ArraySchema or VArraySchema
+        * chunking and compression options (optional); default is ``None``
+        * type of a storage adapter (optional); default is ``HDF5StorageAdapter``
 
     - ``get_collection``: returns an object of ``Collection`` by a given name if such exists, otherwise - ``None``
     - ``check_integrity``: checks the integrity of embedded storage database at different levels;
