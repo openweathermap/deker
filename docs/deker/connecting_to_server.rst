@@ -1,117 +1,151 @@
-********************
-Connecting to Server
-********************
+**********************
+Connecting to a Server
+**********************
 
-.. _OpenWeather: https://openweathermap.org
-.. _Installation page: installation.html
+Besides local storage, DEKER can work with data on a DEKER server. The ``deker-server-adapters``
+package handles the connection over HTTP, using httpx_. Your code is the same as with a local
+storage: only the URI changes.
 
-To access remotely the data stored on OpenWeather_ managed DEKER™ server infrastructure, you need
-to use server adapters.
+.. _httpx: https://www.python-httpx.org/
 
-It is an original OpenWeather plugin, based on `httpx <https://www.python-httpx.org/>`_
-with HTTP 2.0 support, that allows your local client to communicate with remote OpenWeather
-public server instances of DEKER™.
-
-DEKER™ will automatically find and initialize this plugin if it is installed in current
-environment.
-
-.. attention::
-   You must install ``deker-server-adapters`` package , for details refer to the `Installation page`_
+The server adapters are an optional package: install them with
+``pip install deker[server-adapters]`` (see :doc:`installation`). Once installed, DEKER finds and
+uses them automatically.
 
 
-Usage
-=========
-To use server version, you have to initialize DEKER™ Client with an uri which contains
-``http/https`` scheme.
+Connecting
+==========
+
+Create the ``Client`` with an ``http://`` or ``https://`` URI:
 
 .. code-block:: python
 
-    from deker import Client
-    client = Client("http://{url-to-deker-server}") # As simple as that
+   from deker import Client
 
-And now the client will communicate with DEKER™ server.
+   client = Client("https://{url-to-deker-server}")
 
-If authentication is enabled on the DEKER™ server, you can provide credentials by adding it
-to the url like this:
+If the server requires authentication, add the credentials to the URI:
 
 .. code-block:: python
 
-   from deker import client
    client = Client("https://{username}:{password}@{url-to-deker-server}")
 
-Configuration
-=============
-Server adapters use ``httpx client`` under the hood. You can configure its behaviour by passing
-keyword arguments to the ``httpx_conf`` parameter of the DEKER™ Client:
+Then work with collections and arrays as described in the rest of this documentation.
+
+
+Configuring the HTTP client
+===========================
+
+To change how the HTTP client behaves, pass ``httpx`` settings as a dictionary in the
+``httpx_conf`` argument of the ``Client``:
 
 .. code-block:: python
 
-    import httpx
-    from deker import Client
+   import httpx
 
-    limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
-    client = Client(
-        "http://{url-to-deker-server}",
-        httpx_conf={'http2': False, 'timeout': 10, 'limits': limits}
-    )
+   from deker import Client
 
-By default, adapters' ``httpx client`` has following settings:
+   limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
+   client = Client(
+       "https://{url-to-deker-server}",
+       httpx_conf={"http2": True, "timeout": 10, "limits": limits},
+   )
+
+The server adapters use these settings by default:
 
 .. list-table::
    :header-rows: 1
+   :widths: 30 35 35
 
-   * - Key
+   * - Setting
      - Type
-     - Default Value
-   * - verify
-     - bool
-     - True
-   * - http2
-     - bool
-     - False
-   * - timeout
-     - Optional[int, float]
-     - None
+     - Default
+   * - ``verify``
+     - ``bool``
+     - ``True``
+   * - ``http2``
+     - ``bool``
+     - ``False``
+   * - ``timeout``
+     - ``int``, ``float`` or ``None``
+     - ``None``, no timeout
 
-The full list of ``httpx`` configuration parameters you can find at `the official website`_.
+See the `httpx client documentation`_ for all settings.
 
-.. _the official website: https://www.python-httpx.org/api/#client
+.. _httpx client documentation: https://www.python-httpx.org/api/#client
+
 
 Errors
-=========
+======
+
+Besides the usual DEKER errors, the server adapters raise these, from
+``deker_server_adapters.errors``:
 
 .. py:exception:: DekerServerError(response: Response, message: str)
 
-   Bases: :class:`DekerBaseApplicationError`
+   Bases: ``DekerBaseApplicationError``
 
-   Server error, which is raised on any non-specific occasion (like 5xx status from server)
+   Raised for server errors without a more specific error, such as a 5xx status.
 
-   :param response: Httpx Response
-   :param message: Message of exception
+   :param response: The httpx response
+   :param message: The error message
 
 .. py:exception:: DekerTimeoutServer
 
-   Bases: :class:`DekerServerError`
+   Bases: ``DekerServerError``
 
-   This exception is raised on any timeout (Httpx's Timeout exception or 504 status)
+   Raised on a timeout: an httpx timeout, or a 504 status.
 
 .. py:exception:: DekerBaseRateLimitError(message: str, limit: Optional[int], remaining: Optional[int], reset: Optional[int])
 
-   Bases: :class:`DekerBaseApplicationError`
+   Bases: ``DekerBaseApplicationError``
 
-   :param message: Exception message
-   :param limit: Requests per second limit for the user
-   :param remaining: How many requests per second are left
-   :param reset: When limits will be reset
+   The base of the rate limit errors below.
+
+   :param message: The error message
+   :param limit: The user's limit of requests per second
+   :param remaining: The number of requests left in the current second
+   :param reset: When the limit is reset
 
 .. py:exception:: DekerRateLimitError
 
-   Bases: :class:`DekerBaseRateLimitError`
+   Bases: ``DekerBaseRateLimitError``
 
-   If user's rate limit is exceeded
+   Raised when the user's rate limit is exceeded.
 
 .. py:exception:: DekerDataPointsLimitError
 
-   Bases: :class:`DekerBaseRateLimitError`
+   Bases: ``DekerBaseRateLimitError``
 
-   If requested subset exceeds quota
+   Raised when a requested subset exceeds the user's quota of data points.
+
+When the server runs as a cluster, these errors can also occur:
+
+.. py:exception:: DekerClusterError
+
+   Bases: ``DekerServerError``
+
+   Raised when the cluster configuration is invalid: no leader node was found, or a server listed
+   in the URI did not answer in cluster mode.
+
+.. py:exception:: InvalidConfigHash
+
+   Bases: ``DekerBaseApplicationError``
+
+   Raised when the cluster configuration changed during a request. The client has already loaded
+   the new configuration, so retrying the operation usually succeeds.
+
+.. py:exception:: FilteringByIdInClusterIsForbidden
+
+   Bases: ``DekerBaseApplicationError``
+
+   Raised by ``filter({"id": ...})`` in a cluster, for a collection with primary attributes. The
+   cluster places arrays by their primary attributes, so it cannot find them by ID: filter by the
+   primary attributes instead.
+
+.. py:exception:: HashRingError
+
+   Bases: ``DekerBaseApplicationError``
+
+   Raised when the client cannot find which node holds an array. This points to a problem in the
+   cluster configuration.

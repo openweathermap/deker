@@ -3,124 +3,96 @@
 ![image](docs/deker/images/logo_50.png)
 
 [![PyPI version shields.io](https://img.shields.io/pypi/v/deker.svg?color=0)](https://pypi.python.org/pypi/deker/)
-[![PyPI pyversions](https://img.shields.io/pypi/pyversions/deker.svg)](https://pypi.python.org/pypi/deker/) 
+[![PyPI pyversions](https://img.shields.io/pypi/pyversions/deker.svg)](https://pypi.python.org/pypi/deker/)
 [![GitHub license](https://badgen.net/github/license/openweathermap/deker)](https://github.com/openweathermap/deker/blob/main/LICENSE)
 [![codecov](https://codecov.io/gh/openweathermap/deker/branch/main/graph/badge.svg?token=Z040BQWIOR)](https://codecov.io/gh/openweathermap/deker)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
-DEKER™ is pure Python implementation of petabyte-scale highly parallel data storage engine for
-multidimensional arrays.
+DEKER is a pure Python storage engine for large collections of multidimensional arrays, scaling to
+petabytes and built for highly parallel access.
 
-DEKER™ name comes from term *dekeract*, the [10-cube](https://en.wikipedia.org/wiki/10-cube).
+You describe your arrays once, with named dimensions, coordinates and attributes. Then you store as
+many arrays as you need, find each one by its attributes, and read or write any region of it by
+coordinates, labels or dates, without loading the rest. Arrays too large for one file are split
+into tiles behind the scenes and still used as a single array.
 
-DEKER™ was made with the following major goals in mind:
+DEKER's name comes from the term *dekeract*, the [10-cube](https://en.wikipedia.org/wiki/10-cube).
 
-* provide intuitive interface for storing and accessing **huge data arrays**
-* support **arbitrary number of data dimensions**
-* be **thread and process safe** and as **lean on RAM** use as possible
-
-DEKER™ empowers users to store and access a wide range of data types, virtually anything that can be
-represented as arrays, like **geospacial data**, **satellite images**, **machine learning models**,
-**sensors data**, graphs, key-value pairs, tabular data, and more.
-
-DEKER™ does not limit your data complexity and size: it supports virtually unlimited number of data
-dimensions and provides under the hood mechanisms to **partition** huge amounts of data for
-**scalability**.
+**Documentation: https://docs.deker.io**
 
 ## Features
 
 * **Open source** under GPL 3.0
 * Scalable storage of huge virtual arrays via **tiling**
 * **Parallel processing** of virtual array tiles
-* Own **locking** mechanism enabling virtual arrays parallel read and write
+* Own **locking** mechanism for safe parallel reads and writes
 * Array level **metadata attributes**
-* **Fancy data slicing** using timestamps and named labels
-* Support for industry standard [NumPy](https://numpy.org/doc/stable/), [Xarray](https://docs.xarray.dev/en/stable/)
-* Storage level data **compression and chunking** (via HDF5)
+* **Selection by coordinates, labels and dates**, not only by position
+* Support for [NumPy](https://numpy.org/doc/stable/) and [Xarray](https://docs.xarray.dev/en/stable/)
+* Storage level **compression and chunking**, via HDF5
 
-## Code and Documentation
+## Installation
 
-Open source implementation of DEKER™ storage engine is published at
+DEKER needs Python 3.10 to 3.14, on Linux or macOS:
 
-* https://github.com/openweathermap/deker
+```bash
+pip install deker
+```
 
-API documentation and tutorials for the current release could be found at
+Optional extras add xarray support (`deker[xarray]`), a connection to DEKER servers
+(`deker[server-adapters]`) and an interactive shell (`deker[shell]`), or all of them (`deker[all]`).
+On Apple silicon Macs, DEKER needs an x86_64 Python: see
+[Installation](https://docs.deker.io/deker/installation.html).
 
-* https://docs.deker.io
+> **Note:** DEKER 1.2.0 and later do not support Python 3.9. On Python 3.9, install `deker<1.2`.
 
-## Quick Start
+## Quick start
 
-### Dependencies
-
-Minimal Python version for DEKER™ is 3.10. Supported versions are 3.10 - 3.14.
-
-> **Note:** Python 3.9 is not supported since DEKER™ 1.2.0 (the same applies to `deker-tools`, `deker-local-adapters`,
-> `deker-server-adapters` and `deker-shell` 1.2.0). If you are on Python 3.9, use `deker<1.2`.
-
-DEKER™ depends on the following third-party packages:
-
-* `numpy` >= 1.26 (NumPy 2 is supported)
-* `attrs` >= 23.1.0
-* `tqdm` >= 4.64.1
-* `psutil` >= 5.9.5
-* `h5py` >= 3.11
-* `hdf5plugin` >= 4.0.1
-
-Also please note that for flexibility few internal DEKER™ components are published as separate
-packages:
-
-* [`deker-local-adapters`](https://github.com/openweathermap/deker-local-adapters)
-* [`deker-server-adapters`](https://github.com/openweathermap/deker-server-adapters)
-* [`deker-tools`](https://github.com/openweathermap/deker-tools)
-
-### Install
-
-To install DEKER™ run:
-
-   ```bash
-   pip install deker
-   ```
-Please refer to documentation for advanced topics such as running on Apple silicone or using Xarray
-with DEKER™ API.
-
-### First Steps
-
-Now you can write simple script to jump into DEKER™ development:
+Store hourly temperature maps, one array per day, then read them back by coordinates:
 
 ```python
-from deker import Client, ArraySchema, DimensionSchema, TimeDimensionSchema
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
+
 import numpy as np
 
-# Where all data will be kept
-DEKER_URI = "file:///tmp/deker"
+from deker import ArraySchema, AttributeSchema, Client, DimensionSchema, Scale
 
-# Define 3-dimensional schema with to numeric and one time dimension
 dimensions = [
-   DimensionSchema(name="y", size=128),
-   DimensionSchema(name="x", size=128),
-   TimeDimensionSchema(
-      name="forecast_dt",
-      size=128,
-      start_value=datetime.now(timezone.utc),
-      step=timedelta(3),
-   )
+    DimensionSchema(name="hour", size=24),
+    DimensionSchema(name="lat", size=181, scale=Scale(start_value=90.0, step=-1.0)),
+    DimensionSchema(name="lon", size=360, scale=Scale(start_value=-180.0, step=1.0)),
 ]
+attributes = [AttributeSchema(name="date", dtype=datetime, primary=True)]
+schema = ArraySchema(dimensions=dimensions, attributes=attributes, dtype=np.float32)
 
-# Define array schema with float dtype and dimensions
-array_schema = ArraySchema(dtype=float, dimensions=dimensions)
+with Client("file:///tmp/deker-quickstart") as client:
+    collection = client.get_collection("temperature")
+    if collection is None:
+        collection = client.create_collection("temperature", schema)
 
-# Instantiate client using context manager
-with Client(DEKER_URI) as client:
-   # Create collection
-   collection = client.create_collection("my_collection", array_schema)
-   
-   # Create array
-   array = collection.create()
-   
-   # Write some data
-   array[:].update(np.ones(shape=array.shape))
-   
-   # And read the data back
-   data = array[:].read()
+    array = collection.create({"date": datetime(2024, 1, 1)})
+
+    data = np.zeros(array.shape, dtype=np.float32)
+    data[:] = np.arange(24, dtype=np.float32)[:, None, None]  # value = hour of the day
+    array[:].update(data)
+
+    print(array[12, 51.0, 0.0].read())  # 12.0: noon, at latitude 51, longitude 0
+
+    same = collection.filter({"date": datetime(2024, 1, 1)}).first()
+    print(same.id == array.id)  # True
+
+    collection.delete()
 ```
+
+Next, follow the [Quickstart](https://docs.deker.io/deker/quickstart.html) and read
+[Core Concepts](https://docs.deker.io/deker/concepts.html) to understand collections, arrays and
+virtual arrays, attributes and indexing before designing your own schema.
+
+## Source code
+
+DEKER's components are published as separate packages:
+
+* [deker](https://github.com/openweathermap/deker): DEKER
+* [deker-local-adapters](https://github.com/openweathermap/deker-local-adapters): local storage
+* [deker-server-adapters](https://github.com/openweathermap/deker-server-adapters): DEKER server connection
+* [deker-tools](https://github.com/openweathermap/deker-tools): utilities
