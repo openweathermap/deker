@@ -196,6 +196,14 @@ class ArraysChecker(BaseChecker):
             self.errors[f"Collection {collection.name} (V)Arrays initialization errors:"].append(
                 str(e)
             )
+        except (DekerBaseApplicationError, OSError, ValueError) as e:
+            # Raised while the (V)Arrays are read: an unreadable data file (OSError),
+            # invalid metadata (ValueError) or a lock left by a crashed process.
+            if self.stop_on_error:
+                raise DekerIntegrityError(str(e)) from e
+            self.errors[f"Collection {collection.name} (V)Arrays reading errors:"].append(
+                f"{type(e).__name__}: {e}"
+            )
 
     def check(self, collection: Collection) -> None:
         """Check if Arrays or VArrays and their locks in Collection are valid.
@@ -232,6 +240,11 @@ class CollectionsChecker(BaseChecker):
                     collections.append(collection)
             except DekerBaseApplicationError as e:
                 self.errors["Collections initialization errors:"].append(str(e))
+            except (OSError, ValueError) as e:
+                # e.g. collection metadata that is not valid JSON
+                self.errors["Collections initialization errors:"].append(
+                    f"Collection {directory.name}: {type(e).__name__}: {e}"
+                )
         for collection in collections:
             if collection.name not in locks:
                 self.errors["Collections locks errors:"].append(
