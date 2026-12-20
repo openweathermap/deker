@@ -171,6 +171,27 @@ class ArraysChecker(BaseChecker):
         if self.stop_on_error and self.errors:
             raise DekerIntegrityError(self._parse_errors())
 
+    def check_broken_links(self, collection: Collection) -> None:
+        """Check that every link in the collection's symlink directories has its data file.
+
+        A link whose data file is gone belongs to no array that is found, so the per-array
+        path checks never see it.
+
+        :param collection: Collection to be checked
+        """
+        symlink_dirs = [collection.path / self.ctx.config.array_symlinks_directory]
+        if collection.varray_schema:
+            symlink_dirs.append(collection.path / self.ctx.config.varray_symlinks_directory)
+        for symlink_dir in symlink_dirs:
+            if not symlink_dir.exists():
+                continue
+            for link in sorted(symlink_dir.rglob("*")):
+                if link.is_symlink() and not link.exists():
+                    message = f"Symlink {link} points to a missing file {Path.readlink(link)}"
+                    if self.stop_on_error:
+                        raise DekerIntegrityError(message)
+                    self.errors[f"Collection {collection.name} broken symlinks:"].append(message)
+
     def _check_varrays_or_arrays(
         self, collection: Collection, data_manager: ArrayManager | VArrayManager | None
     ) -> None:
@@ -209,6 +230,8 @@ class ArraysChecker(BaseChecker):
         self._check_varrays_or_arrays(collection, collection.arrays)
         if collection.varray_schema:
             self._check_varrays_or_arrays(collection, collection.varrays)
+        if self.level >= PathsChecker.CHECKER_LEVEL:
+            self.check_broken_links(collection)
         return
 
 
