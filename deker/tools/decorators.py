@@ -42,6 +42,27 @@ def check_ctx_state(method: Callable) -> Callable:
     return ctx_checker
 
 
+def check_client_state(method: Callable) -> Callable:
+    """Raise DekerClientError from a method of a closed Client.
+
+    :param method: callable Client method
+    """
+
+    @wraps(method)
+    def client_checker(self: Any, *args: Any, **kwargs: Any) -> Any:
+        """Inner client methods wrapper.
+
+        :param self: Client instance
+        :param args: any
+        :param kwargs: any
+        """
+        if self.is_closed:
+            raise DekerClientError("Client is closed")
+        return method(self, *args, **kwargs)
+
+    return client_checker
+
+
 def not_deleted(method: Callable) -> Callable:
     """Set rules of invocation for objects that could be deleted.
 

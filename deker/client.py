@@ -46,6 +46,7 @@ from deker.locks import META_DIVIDER
 from deker.log import SelfLoggerMixin, format_string, set_logging_level
 from deker.schemas import ArraySchema, VArraySchema
 from deker.tools import convert_human_memory_to_bytes
+from deker.tools.decorators import check_client_state
 from deker.types import ArrayLockMeta, CollectionLockMeta, LocksExtensions, LocksTypes, StorageSize
 from deker.uri import Uri
 from deker.warnings import DekerWarning
@@ -295,6 +296,7 @@ class Client(SelfLoggerMixin):
         """Check client status."""
         return not self.__is_closed
 
+    @check_client_state
     def calculate_storage_size(self, collection_name: str = "") -> StorageSize:
         """Get the size of the storage or of a certain collection in bytes or converted to human representation.
 
@@ -361,6 +363,7 @@ class Client(SelfLoggerMixin):
         finally:
             self.logger.info("Client is closed")
 
+    @check_client_state
     def create_collection(
         self,
         name: str,
@@ -396,6 +399,7 @@ class Client(SelfLoggerMixin):
         self.logger.debug(f"Collection {collection.name} created")
         return collection
 
+    @check_client_state
     def get_collection(
         self,
         name: str,
@@ -454,6 +458,7 @@ class Client(SelfLoggerMixin):
             collection_data, self.__factory
         )
 
+    @check_client_state
     def collection_from_dict(self, collection_data: dict) -> Collection:
         """Create a new ``Collection`` in the database from collection metadata dictionary.
 
@@ -541,6 +546,7 @@ class Client(SelfLoggerMixin):
                 locks.extend(self._iter_collection_locks(directory, directory.name, lock_type))
         return locks
 
+    @check_client_state
     def clear_locks(self, collection_name: str | None = None) -> None:
         """Clear the readlocks of Arrays and/or VArrays.
 
@@ -567,6 +573,7 @@ class Client(SelfLoggerMixin):
 
         print(f"{files_count} files removed")
 
+    @check_client_state
     def check_integrity(
         self,
         level: int = 1,
@@ -610,6 +617,7 @@ class Client(SelfLoggerMixin):
             errors += f"\n\nIntegrity check logged errors in {to_file.absolute()}"
         print(errors)
 
+    @check_client_state
     def __iter__(self) -> Iterator[Collection]:
         """Iterate over all collections in the storage."""
         for meta in self.__adapter:
