@@ -161,6 +161,28 @@ You can do so by providing
 ``skip_collection_create_memory_check=True`` as argument to
 the :meth:`Client <deker.client.Client>` constructor
 
+
+``auto_reclaim_space``
+----------------------
+
+DEKER™ frees the space in the storage by itself when the data of an ``Array`` becomes empty:
+
+ * clearing a ``VSubset`` deletes the files of the ``Arrays`` that this ``VSubset`` covers entirely
+ * the data of an ``Array``, in which no filled cells are left, is removed from its file
+
+This is the default behaviour. You can turn it off::
+
+   from deker import Client
+
+   client = Client(uri, auto_reclaim_space=False)
+
+With ``auto_reclaim_space=False`` DEKER™ removes nothing by itself. A ``VSubset`` clears the
+``Arrays`` that it covers entirely and keeps their files. Deleting an ``Array``, a ``VArray`` or
+a ``Collection`` works as usual with any value of this parameter.
+
+Only ``bool`` is accepted. The parameter belongs to a ``Client``, so if several processes write to
+the same storage, pass it in every one of them.
+
 HDF5 Options
 ============
 

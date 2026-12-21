@@ -174,6 +174,30 @@ class TestArrayMethods:
         inserted_array.delete()
         assert not os.path.exists(filename)
 
+    def test_delete_array_without_auto_reclaim(
+        self,
+        client_without_auto_reclaim: Client,
+        array_collection: Collection,
+        array_data: np.ndarray,
+    ):
+        """Tests that an Array is deleted on demand by a client that removes nothing by itself.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param array_collection: Collection of Arrays
+        :param array_data: data of the Array
+        """
+        collection = client_without_auto_reclaim.get_collection(array_collection.name)
+        array = collection.create()
+        array[:].update(array_data)
+        adapter = array._adapter
+        filename = get_paths(array, collection.path).main / (array.id + adapter.file_ext)
+        assert filename.exists()
+
+        array.delete()
+
+        assert not filename.exists()
+        assert collection.filter({"id": array.id}).last() is None
+
     @pytest.mark.parametrize("index_exp", valid_index_exp_params)
     def test_update_array(self, inserted_array: Array, array_data: np.ndarray, index_exp):
         """Tests array update method.

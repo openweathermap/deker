@@ -27,6 +27,7 @@ class DekerConfig:
     :param write_lock_check_interval: number of seconds for WriteLock check
     :param memory_limit: RAM size in bytes available for Deker
     :param loglevel: Deker logging level
+    :param auto_reclaim_space: whether Deker removes from the storage the data of the Arrays that have become empty
     """
 
     # configurable attributes
@@ -36,6 +37,7 @@ class DekerConfig:
     write_lock_check_interval: int
     memory_limit: int
     loglevel: str = "DEBUG"
+    auto_reclaim_space: bool = True
 
     # non configurable default attributes
     collections_directory: str = "collections"

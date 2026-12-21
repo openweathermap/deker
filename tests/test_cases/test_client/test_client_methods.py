@@ -30,7 +30,7 @@ from deker.errors import (
     DekerValidationError,
 )
 from deker.log import set_logging_level
-from deker.schemas import ArraySchema, DimensionSchema
+from deker.schemas import ArraySchema, DimensionSchema, VArraySchema
 from deker.tools import get_symlink_path
 from deker.types import LocksExtensions
 from deker.types.private.enums import LocksTypes
@@ -913,6 +913,109 @@ class TestClearLocks:
                 embedded_uri(root_path), memory_limit=limit_size, loglevel="CRITICAL"
             ) as extra_client:
                 extra_client.collection_from_dict(coll_dict)
+
+
+class TestClientAutoReclaimSpace:
+    """Tests of the client argument that turns the automatic removal of empty data on and off."""
+
+    NOT_BOOLEAN = [
+        pytest.param(None, id="None"),
+        pytest.param(0, id="0"),
+        pytest.param(1, id="1"),
+        pytest.param("False", id="string False"),
+    ]
+
+    def test_client_auto_reclaim_space_is_on_by_default(self, client: Client):
+        """Tests that the automatic removal of empty data is on if the client is told nothing about it.
+
+        :param client: Client object
+        """
+        assert client._Client__config.auto_reclaim_space is True
+        assert client._Client__ctx.config.auto_reclaim_space is True
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_client_gives_auto_reclaim_space_to_config(self, root_path: Path, value: bool):
+        """Tests that the argument of the client gets to the config that the adapters read.
+
+        :param root_path: path to directory with collections
+        :param value: value of the argument
+        """
+        with Client(str(embedded_uri(root_path)), auto_reclaim_space=value) as client:
+            assert client._Client__config.auto_reclaim_space is value
+            assert client._Client__ctx.config.auto_reclaim_space is value
+            assert client._Client__adapter.ctx.config.auto_reclaim_space is value
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_client_keeps_auto_reclaim_space_after_reopening(self, root_path: Path, value: bool):
+        """Tests that a client that is closed and opened again has the same setting.
+
+        :param root_path: path to directory with collections
+        :param value: value of the argument
+        """
+        client = Client(str(embedded_uri(root_path)), auto_reclaim_space=value)
+        client.close()
+
+        with client:
+            assert client._Client__ctx.config.auto_reclaim_space is value
+            assert client._Client__adapter.ctx.config.auto_reclaim_space is value
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_adapters_of_arrays_see_auto_reclaim_space(
+        self, root_path: Path, array_schema: ArraySchema, value: bool
+    ):
+        """Tests that the adapters of the Arrays of a client see its setting.
+
+        :param root_path: path to directory with collections
+        :param array_schema: schema of a collection of Arrays
+        :param value: value of the argument
+        """
+        with Client(str(embedded_uri(root_path)), auto_reclaim_space=value) as client:
+            collection = client.create_collection(str(uuid4()), array_schema)
+            try:
+                created = collection.create()
+                found = collection.filter({"id": created.id}).last()
+                listed = next(iter(collection.arrays))
+
+                for array in (created, found, listed):
+                    assert array._adapter.ctx.config.auto_reclaim_space is value
+            finally:
+                collection.delete()
+
+    @pytest.mark.parametrize("value", [True, False])
+    def test_adapters_of_varrays_see_auto_reclaim_space(
+        self, root_path: Path, varray_schema: VArraySchema, value: bool
+    ):
+        """Tests that the adapters of the VArrays of a client and of their Arrays see its setting.
+
+        :param root_path: path to directory with collections
+        :param varray_schema: schema of a collection of VArrays
+        :param value: value of the argument
+        """
+        with Client(str(embedded_uri(root_path)), auto_reclaim_space=value) as client:
+            collection = client.create_collection(str(uuid4()), varray_schema)
+            try:
+                created = collection.create()
+                created[:].update(np.ones(shape=varray_schema.shape, dtype=varray_schema.dtype))
+                found = collection.filter({"id": created.id}).last()
+                listed = next(iter(collection.varrays))
+
+                for varray in (created, found, listed):
+                    assert varray._adapter.ctx.config.auto_reclaim_space is value
+                    assert varray._VArray__array_adapter.ctx.config.auto_reclaim_space is value
+                for array in collection.arrays:
+                    assert array._adapter.ctx.config.auto_reclaim_space is value
+            finally:
+                collection.delete()
+
+    @pytest.mark.parametrize("value", NOT_BOOLEAN)
+    def test_client_refuses_auto_reclaim_space_of_wrong_type(self, root_path: Path, value: Any):
+        """Tests that the client is not created with an argument that is not boolean.
+
+        :param root_path: path to directory with collections
+        :param value: value of the argument
+        """
+        with pytest.raises(DekerClientError, match="'auto_reclaim_space' setting has wrong type"):
+            Client(str(embedded_uri(root_path)), auto_reclaim_space=value)
 
 
 if __name__ == "__main__":

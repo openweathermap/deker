@@ -65,6 +65,22 @@ def config(root_path: Path, workers) -> DekerConfig:
 
 
 @pytest.fixture()
+def client_without_auto_reclaim(root_path: Path, workers: int) -> Client:
+    """Creates a Client that removes nothing from the storage by itself.
+
+    :param root_path: path to directory with collections fixture
+    :param workers: Number of workers for pool
+    """
+    with Client(
+        uri=str(embedded_uri(root_path)),
+        workers=workers,
+        loglevel="ERROR",
+        auto_reclaim_space=False,
+    ) as client:
+        yield client
+
+
+@pytest.fixture()
 def name() -> str:
     """Generates random 10 chars name."""
     return "".join(choices(ascii_letters, k=10))

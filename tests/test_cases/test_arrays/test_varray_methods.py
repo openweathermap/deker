@@ -196,6 +196,36 @@ class TestVArrayMethods:
         assert isinstance(array.collection, str)
         assert array.collection == varray_collection_with_attributes.name
 
+    def test_delete_varray_without_auto_reclaim(
+        self,
+        client_without_auto_reclaim: Client,
+        varray_collection: Collection,
+        array_data: np.ndarray,
+    ):
+        """Tests that a VArray and its Arrays are deleted on demand by a client that removes nothing by itself.
+
+        :param client_without_auto_reclaim: Client that removes nothing by itself
+        :param varray_collection: Collection of VArrays
+        :param array_data: data of the VArray
+        """
+        collection = client_without_auto_reclaim.get_collection(varray_collection.name)
+        varray = collection.create()
+        varray[:].update(array_data)
+        adapter = varray._adapter
+        varray_file = get_paths(varray, collection.path).main / (varray.id + adapter.file_ext)
+        array_files = list(
+            (collection.path / adapter.ctx.config.array_data_directory).rglob("*.hdf5")
+        )
+        assert varray_file.exists()
+        assert len(array_files) == 8
+
+        varray.delete()
+
+        assert not varray_file.exists()
+        assert not any(file.exists() for file in array_files)
+        assert collection.filter({"id": varray.id}).last() is None
+        assert sum(1 for _ in collection.arrays) == 0
+
     def test_delete_varray(self, root_path, inserted_varray: VArray, factory):
         """Tests array delete method.
 

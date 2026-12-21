@@ -514,13 +514,17 @@ class VSubset(BaseSubset):
     @not_deleted
     @WriteVarrayLock()
     def clear(self) -> None:
-        """Clear data in ``VArray`` by slice."""
+        """Clear data in ``VArray`` by slice.
+
+        An ``Array`` that the slice covers entirely is deleted with its file. If the client is created with
+        ``auto_reclaim_space=False``, such an ``Array`` is cleared and its file stays.
+        """
 
         def _clear(array_pos: ArrayPosition) -> None:
-            array = self._create_array_from_vposition(array_pos.vposition)
+            array: Array = self._create_array_from_vposition(array_pos.vposition)
             if array:
-                subset = array[array_pos.bounds]
-                if subset.shape == array.shape:
+                subset: Subset = array[array_pos.bounds]
+                if subset.shape == array.shape and self.__adapter.ctx.config.auto_reclaim_space:
                     array.delete()
                 else:
                     subset.clear()
