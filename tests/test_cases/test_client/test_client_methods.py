@@ -4,7 +4,6 @@ import shutil
 import string
 
 from datetime import datetime, timezone
-from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -348,11 +347,11 @@ class TestClientMethods:
     def test_client_check_integrity_raises_on_empty_file(
         self, client: Client, params: dict, collection_adapter: LocalCollectionAdapter
     ) -> None:
-        """Tests if method raises exception on empty file initialization."""
+        """Tests if method reports an empty collection file as an integrity error."""
         collection = client.create_collection(**params)
         filename = collection.path / (collection.name + collection_adapter.file_ext)
         open(filename, "w").close()
-        with pytest.raises(JSONDecodeError):
+        with pytest.raises(DekerIntegrityError, match="JSONDecodeError"):
             client.check_integrity(2)
         collection.delete()
 

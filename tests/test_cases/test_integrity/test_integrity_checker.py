@@ -28,7 +28,7 @@ from deker.integrity import (
     IntegrityChecker,
     PathsChecker,
 )
-from deker.schemas import ArraySchema, VArraySchema
+from deker.schemas import ArraySchema, DimensionSchema, VArraySchema
 from deker.tools import get_array_lock_path, get_main_path, get_symlink_path
 from deker.types import LocksExtensions
 from deker.uri import Uri
@@ -62,6 +62,53 @@ class TestIntegrityChecker:
             integrity_checker.check("test_integrity_ok")
         finally:
             collection.delete()
+
+    @pytest.mark.parametrize("damage", ["data_file", "collection_metadata", "varray_lock"])
+    @pytest.mark.parametrize("stop_on_error", [True, False])
+    def test_check_reports_unreadable_storage(
+        self, client: Client, root_path: Path, ctx: CTX, damage: str, stop_on_error: bool
+    ):
+        """Tests that problems found while reading (V)Arrays or collections are reported."""
+        dimensions = [DimensionSchema(name="y", size=4), DimensionSchema(name="x", size=4)]
+        name = f"test_integrity_unreadable_{damage}"
+        if damage == "varray_lock":
+            collection = client.create_collection(
+                name, VArraySchema(dimensions=dimensions, dtype=float, vgrid=(2, 2))
+            )
+        else:
+            collection = client.create_collection(
+                name, ArraySchema(dimensions=dimensions, dtype=float)
+            )
+        try:
+            array = collection.create()
+            array[:].update(np.ones((4, 4)))
+            data_files = [
+                p
+                for p in (collection.path / ctx.config.array_data_directory).rglob("*.hdf5")
+                if not p.is_symlink()
+            ]
+            if damage == "data_file":
+                data_files[0].write_bytes(b"\0" * 64)
+            elif damage == "collection_metadata":
+                (root_path / ctx.config.collections_directory / name / f"{name}.json").write_text(
+                    "{"
+                )
+            else:
+                Path(f"{data_files[0]}:999999{LocksExtensions.varray_lock.value}").touch()
+
+            integrity_checker = IntegrityChecker(
+                client, root_path / ctx.config.collections_directory, stop_on_error, 2
+            )
+            if stop_on_error:
+                with pytest.raises(DekerIntegrityError):
+                    integrity_checker.check()
+            else:
+                report = integrity_checker.check()
+                assert "errors" in report.lower()
+        finally:
+            shutil.rmtree(root_path / ctx.config.collections_directory / name, ignore_errors=True)
+            for lock in (root_path / ctx.config.collections_directory).glob(f"{name}*"):
+                lock.unlink()
 
     def test_check_collection_does_not_exist(
         self, client: Client, root_path: Path, array_schema: ArraySchema, ctx: CTX
