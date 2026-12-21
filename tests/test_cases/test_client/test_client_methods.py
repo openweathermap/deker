@@ -344,6 +344,46 @@ class TestClientMethods:
                     if file.startswith("deker_integrity_report_"):
                         os.remove(os.path.join(root, file))
 
+    @pytest.mark.parametrize("to_file", ["true", "str", "path"])
+    def test_client_check_integrity_to_file_accepts_each_documented_type(
+        self,
+        client: Client,
+        array_collection_with_attributes: Collection,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture,
+        to_file: str,
+    ) -> None:
+        """Tests if a report written for to_file=True, a str or a Path is announced without error."""
+        monkeypatch.chdir(tmp_path)
+        array = array_collection_with_attributes.create(
+            primary_attributes={"primary_attribute": 11},
+            custom_attributes={"time_attr_name": datetime.now(timezone.utc)},
+        )
+        try:
+            symlink_path = get_symlink_path(
+                path_to_symlink_dir=array._Array__collection.path / array._adapter.symlinks_dir,
+                primary_attributes_schema=array._Array__collection.array_schema.primary_attributes,
+                primary_attributes=array.primary_attributes,
+            )
+            Path.unlink(symlink_path / os.listdir(symlink_path)[0])
+
+            report = tmp_path / "report.txt"
+            argument = {"true": True, "str": str(report), "path": report}[to_file]
+
+            client.check_integrity(4, False, argument)
+
+            written = list(tmp_path.glob("*.txt"))
+            assert len(written) == 1
+            assert f"Symlink {symlink_path} not found" in written[0].read_text()
+            assert (
+                f"Integrity check logged errors in {written[0].absolute()}"
+                in capsys.readouterr().out
+            )
+        finally:
+            array.delete()
+            array_collection_with_attributes.delete()
+
     @pytest.mark.parametrize("params", [ClientParams.ArraySchema.OK.no_vgrid_no_attrs()])
     def test_client_check_integrity_raises_on_empty_file(
         self, client: Client, params: dict, collection_adapter: LocalCollectionAdapter
