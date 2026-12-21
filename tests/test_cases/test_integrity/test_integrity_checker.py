@@ -28,7 +28,7 @@ from deker.integrity import (
     IntegrityChecker,
     PathsChecker,
 )
-from deker.schemas import ArraySchema, VArraySchema
+from deker.schemas import ArraySchema, AttributeSchema, DimensionSchema, VArraySchema
 from deker.tools import get_array_lock_path, get_main_path, get_symlink_path
 from deker.types import LocksExtensions
 from deker.uri import Uri
@@ -60,6 +60,40 @@ class TestIntegrityChecker:
         )
         try:
             integrity_checker.check("test_integrity_ok")
+        finally:
+            collection.delete()
+
+    @pytest.mark.parametrize("stop_on_error", [True, False])
+    def test_check_finds_a_link_whose_data_file_is_gone(
+        self, client: Client, root_path: Path, ctx: CTX, stop_on_error: bool
+    ):
+        """Tests that level 3 reports a link left behind by a deleted data file."""
+        schema = ArraySchema(
+            dimensions=[DimensionSchema(name="x", size=4)],
+            dtype=float,
+            attributes=[AttributeSchema(name="name", dtype=str, primary=True)],
+        )
+        collection = client.create_collection("test_integrity_broken_link", schema)
+        try:
+            array = collection.create({"name": "a"})
+            array[:].update(np.ones(4))
+            data_file = next(
+                p
+                for p in (collection.path / ctx.config.array_data_directory).rglob(
+                    f"{array.id}.hdf5"
+                )
+            )
+            data_file.unlink()
+            integrity_checker = IntegrityChecker(
+                client, root_path / ctx.config.collections_directory, stop_on_error, 3
+            )
+            if stop_on_error:
+                with pytest.raises(DekerIntegrityError, match="points to a missing file"):
+                    integrity_checker.check("test_integrity_broken_link")
+            else:
+                report = integrity_checker.check("test_integrity_broken_link")
+                assert "broken symlinks" in report
+                assert f"{array.id}.hdf5" in report
         finally:
             collection.delete()
 
